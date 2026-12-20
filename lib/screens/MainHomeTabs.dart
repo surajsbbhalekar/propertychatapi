@@ -1,4 +1,9 @@
 import 'dart:io';
+import 'dart:async';
+import '../services/chat_service.dart';
+import '../services/chat_push_service.dart';
+import 'package:spot365/screens/ChatInboxScreen.dart';
+import 'package:spot365/screens/AnnouncementsScreen.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +15,6 @@ import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/FilterScreen.dart';
 import 'package:spot365/screens/ProfileScreen.dart';
 import 'package:spot365/screens/PropertyListScreen.dart';
-import 'package:spot365/screens/AuthScreen.dart';
 import 'package:spot365/screens/SearchHomeScreen.dart';
 import 'package:spot365/screens/wish_list.dart';
 
@@ -23,30 +27,27 @@ class MainHomeTabs extends StatefulWidget {
   State<MainHomeTabs> createState() => _PropertyChatScreenState();
 }
 
-class _PropertyChatScreenState extends State<MainHomeTabs> {
+class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingObserver {
+  final _heartbeatApi = ChatService();
+  Timer? _heartbeatTimer;
+  bool _foreground = true, _beating = false;
   int _selectedIndex = 0;
   String token ="";
   final TextEditingController _groupNameController = TextEditingController();
   final TextEditingController _searchcontroller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  late List<Widget> _pages;
   XFile? _selectedGroupImage;
   @override
   void initState() {
     // TODO: implement initState
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initData();
     _scrollController.addListener(_scrollListener);
-    _pages = [
-      HomeWidget(), // Index 0: Home
-      SearchHomeScreen(),//const Center(child: Text("Search Screen")), // Index 1: Search
-       WishlistScreen(), // Index 2: Wishlist (Apni file import karein)
-      ProfileScreen()//const Center(child: Text("Profile Screen")), // Index 3: Account
-    ];
   }
 
   void _scrollListener() async{
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent * 0.9) {
+    if (_scrollController.hasClients && _scrollController.position.pixels >= _scrollController.position.maxScrollExtent * 0.9) {
       final provider = Provider.of<GroupProvider>(context, listen: false);
       if (!provider.isLoading) {
       await  provider.loadMoreGroups(token);
@@ -57,21 +58,42 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
   Future<void> _initData() async {
     // 1. Token read karein
     String? savedToken = await Authtokenuser.getToken();
-    print("saved tkn ${savedToken}");
-    if (savedToken != null) {
+
+    if (savedToken != null && mounted) {
       setState(() {
         token = savedToken;
       });
 
+      _beat();
+      ChatPushService.instance.bind(savedToken);
       // 2. Provider ke through groups fetch karein
       // listen: false zaroori hai kyunki hum build method ke bahar hain
-      Future.microtask(() =>
-          Provider.of<GroupProvider>(context, listen: false).initGroups(token)
-      );
+      if (mounted) Provider.of<GroupProvider>(context, listen: false).initGroups(token);
     } else {
       // Agar token nahi milta toh login par bhej sakte hain
       print("Token not found");
     }}
+  Future<void> _beat() async {
+    _heartbeatTimer?.cancel();
+    if (!mounted || !_foreground || token.isEmpty || _beating) return;
+    _beating = true; var delay = 30;
+    try { await _heartbeatApi.heartbeat(token); } catch (_) { delay = 60; }
+    finally { _beating = false; if (mounted && _foreground) _heartbeatTimer = Timer(Duration(seconds: delay), _beat); }
+  }
+  @override void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) { _beat(); } else { _heartbeatTimer?.cancel(); }
+  }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _heartbeatTimer?.cancel();
+    _heartbeatApi.client.close();
+    _scrollController.dispose();
+    _groupNameController.dispose();
+    _searchcontroller.dispose();
+    super.dispose();
+  }
   Widget HomeWidget(){
     return SafeArea(
       child: Column(
@@ -84,78 +106,20 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
               children: [
                 // --- LEFT SIDE: Brand Name ---
                 const Text(
-                  "Spot360",
+                  "Groups",
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A1B2E),
+                    color: Color(0xFF168B61),
                     letterSpacing: 1.2,
                   ),
                 ),
 
-                // --- RIGHT SIDE: Icons (Profile + Notification) ---
-                Row(
-                  children: [
-                    // Profile & Logout Menu
-                    PopupMenuButton<String>(
-                      offset: const Offset(0, 50),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      onSelected: (value) {
-                        if (value == 'profile') {
-                          print("Navigate to Profile");
-                        } else if (value == 'logout') {
-                          Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(builder: (context) => const AuthScreen()),
-                                  (route) => false
-                          );
-                        }
-                      },
-                      itemBuilder: (BuildContext context) => [
-                        const PopupMenuItem<String>(
-                          value: 'profile',
-                          child: ListTile(
-                            leading: Icon(Icons.person_outline, color: Colors.deepPurple),
-                            title: Text('Profile'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        const PopupMenuItem<String>(
-                          value: 'logout',
-                          child: ListTile(
-                            leading: Icon(Icons.logout, color: Colors.redAccent),
-                            title: Text('Logout'),
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ],
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.deepPurple, width: 2),
-                        ),
-                        child: const CircleAvatar(
-                          radius: 18,
-                          backgroundColor: Colors.transparent,
-                          backgroundImage: AssetImage('avatar.png'),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    // Notification Icon
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: const Icon(Icons.notifications_none, size: 20, color: Colors.grey),
-                    ),
-                  ],
-                ),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: 'Find groups', icon: const Icon(Icons.search), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchHomeScreen()))),
+                  IconButton(tooltip: 'Wishlist', icon: const Icon(Icons.favorite_border), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WishlistScreen()))),
+                  IconButton(tooltip: 'Announcements', icon: const Icon(Icons.notifications_none), onPressed: token.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: token)))),
+                ]),
               ],
             ),
           ),
@@ -237,36 +201,33 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FE), // Light grayish-blue background
-      body: _pages[_selectedIndex]
-      //HomeWidget()
-      ,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: _selectedIndex == 0 ? const ChatInboxScreen() : _selectedIndex == 1 ? HomeWidget() : const ProfileScreen(),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: _selectedIndex == 1 && token.isNotEmpty ? FloatingActionButton(
           onPressed: () {
            // _showCreateGroupDialog(context);
             _showCreateDialog(context,token);
           },
-          backgroundColor: const Color(0xFF1B5E20), // Purple Color
+          backgroundColor: const Color(0xFF126C4B), // Purple Color
           elevation: 6,
           shape: const CircleBorder(), // Isse perfect circle banega
           child: const Icon(Icons.add, color: Colors.white, size: 28),
-        ),
+        ) : null,
 
       // --- BOTTOM NAVIGATION BAR ---
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) => setState(() => _selectedIndex = index),
         type: BottomNavigationBarType.fixed,
-        selectedItemColor: Colors.deepPurple,
+        selectedItemColor: Theme.of(context).colorScheme.primary,
         unselectedItemColor: Colors.grey,
         showSelectedLabels: true,
         showUnselectedLabels: true,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Search'),
-          BottomNavigationBarItem(icon: Icon(Icons.favorite_border), label: 'Wishlist'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Account'),
+          BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: 'Chats'),
+          BottomNavigationBarItem(icon: Icon(Icons.groups_outlined), label: 'Groups'),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
         ],
       ),
     );
@@ -299,7 +260,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
               // Yahan aapka API call jayega jo humne pehle discuss kiya tha
               Navigator.pop(context);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF126C4B)),
             child: const Text("Create", style: TextStyle(color: Colors.white)),
           ),
         ],
@@ -319,7 +280,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
         borderRadius: BorderRadius.circular(20),
         gradient: isGradient
             ? const LinearGradient(
-          colors: [Color(0xFF9D88F2), Color(0xFF1B5E20)],
+          colors: [Color(0xFF168B61), Color(0xFF126C4B)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         )
@@ -342,7 +303,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: isGradient ? Colors.white.withOpacity(0.5) : Colors.deepPurple.shade200,
+                color: isGradient ? Colors.white.withOpacity(0.5) : Colors.green.shade200,
                 width: 2,
               ),
             ),
@@ -384,7 +345,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.deepPurple.withOpacity(0.1),
+                color: Colors.green.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(15),
               ),
               child: Text(
@@ -393,7 +354,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
 
 
                 style: const TextStyle(
-                  color: Colors.deepPurple,
+                  color: Colors.green,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                 ),
@@ -447,7 +408,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
                                 : null,
                           ),
                           child: _selectedGroupImage == null
-                              ? const Icon(Icons.camera_alt, color: Color(0xFF1B5E20))
+                              ? const Icon(Icons.camera_alt, color: Color(0xFF126C4B))
                               : null,
                         ),
                       ),
@@ -489,7 +450,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> {
                         );
                         _selectedGroupImage = null; // Success ke baad reset
                       },
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1B5E20)),
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF126C4B)),
                       child: const Text("Create", style: TextStyle(color: Colors.white)),
                     ),
                   ],

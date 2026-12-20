@@ -127,7 +127,8 @@ class PropertyService {
           'current_page': decoded['data']['current_page'] ?? 1,
         };
       } else {
-        print("Error: ${response.statusCode} - ${response.body}");
+
+
         return {'data': [], 'last_page': 1};
       }
     } catch (e) {
@@ -277,7 +278,8 @@ class PropertyService {
     );
     print("Status Code: ${response.statusCode}");
     if (response.statusCode == 200) {
-      print("rvesponse data ${response.body}");
+
+
       return json.decode(response.body);
     } else {
       return {'success': false, 'message': 'Failed to load wishlist'};
@@ -357,7 +359,8 @@ print("vc ${data}");
           };
         }
       } else {
-        print("mServer Error: ${response.body}");
+
+
       }
       return null;
     } catch (e) {

@@ -22,6 +22,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _mobileController = TextEditingController();
+  final _currentPassController = TextEditingController();
   final _newPassController = TextEditingController();
   final _confirmPassController = TextEditingController();
 
@@ -33,7 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _initData() async {
     String? savedToken = await Authtokenuser.getToken();
-    if (savedToken != null) {
+    if (savedToken != null && mounted) {
       setState(() => token = savedToken);
       // Backend se details fetch karke controllers bharna
       _fetchUserDetails();
@@ -44,8 +45,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _fetchUserDetails() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final data = await authProvider.getUserDetails(token!);
-    print("vdata ${data}");
-    if (data != null) {
+
+    if (data != null && mounted) {
       setState(() {
         _nameController.text = data['name'] ?? '';
         _emailController.text = data['email'] ?? '';
@@ -53,6 +54,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _profileImageUrl = data['profile_url'];
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose(); _emailController.dispose(); _mobileController.dispose();
+    _currentPassController.dispose(); _newPassController.dispose(); _confirmPassController.dispose();
+    super.dispose();
   }
 
   @override
@@ -133,6 +141,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text("Security", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          const SizedBox(height: 15),
+                          _buildGlassTextField(controller: _currentPassController, hint: "Current Password", icon: Icons.lock_outline, isPass: true),
                           const SizedBox(height: 15),
                           _buildGlassTextField(controller: _newPassController, hint: "New Password", icon: Icons.lock_outline, isPass: true),
                           const SizedBox(height: 15),
@@ -286,21 +296,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
   void _handleUpdatePassword() async{
-    if (_newPassController.text.isEmpty || _confirmPassController.text.isEmpty) {
+    if (token == null || _currentPassController.text.isEmpty || _newPassController.text.isEmpty || _confirmPassController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please fill both password fields!"), backgroundColor: Colors.orange),
+        const SnackBar(content: Text("Please fill all password fields."), backgroundColor: Colors.orange),
       );
       return;
     }
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final result = await authProvider.updatePassword(
+      _currentPassController.text,
       _newPassController.text,
       _confirmPassController.text,
       token!,
     );
 
-    if (result['status'] == true) {
+    if (!mounted) return;
+    if (result['success'] == true) {
+      _currentPassController.clear();
       _newPassController.clear();
       _confirmPassController.clear();
       ScaffoldMessenger.of(context).showSnackBar(

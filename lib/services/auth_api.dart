@@ -4,6 +4,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:spot365/services/api_urls.dart';
 
 class AuthApi {
+  static Future<void> logout(String token) async {
+    final response = await http.post(Uri.parse(ApiUrls.logout), headers: {
+      'Authorization': 'Bearer $token', 'Accept': 'application/json',
+    }).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 401 && response.statusCode != 403 && (response.statusCode < 200 || response.statusCode >= 300)) {
+      throw StateError('Logout failed');
+    }
+  }
+
 
   static Future<Map<String, dynamic>> login(String email, String password) async {
     final res = await http.post(
@@ -84,6 +93,7 @@ class AuthApi {
     return response.statusCode == 200;
   }
  static  Future<Map<String, dynamic>> updatePassword({
+    required String currentPassword,
     required String newPassword,
     required String confirmPassword,
     required String token,
@@ -97,6 +107,7 @@ class AuthApi {
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
+          'current_password': currentPassword,
           'new_password': newPassword,
           'new_password_confirmation': confirmPassword, // Laravel "confirmed" rule ke liye zaroori hai
         }),

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spot365/providers/auth_provider.dart';
 import 'package:spot365/screens/EnquiryChatbox.dart';
 import 'package:spot365/services/auth_api.dart';
 import 'dart:ui';
@@ -36,9 +34,8 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
 
   Future<void> _fetchInquiries() async {
     setState(() => isLoading = true);
-    final provider = Provider.of<AuthProvider>(context, listen: false);
-    final userData = await AuthApi.getAuthUser(provider.getToken!);
-print("${userData}");
+    final userData = await AuthApi.getAuthUser(widget.token);
+
     // 1. Apni ID nikalein (SharedPreferences se ya jahan aapne save ki ho)
     //myId = userData?.id; // Make sure login ke waqt 'user_id' save kiya ho
     if (userData != null) {

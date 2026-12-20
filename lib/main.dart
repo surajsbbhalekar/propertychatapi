@@ -63,8 +63,8 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
         debugShowCheckedModeBanner: false,
         themeMode: themeProvider.isDark ? ThemeMode.dark : ThemeMode.light,
-        darkTheme: ThemeData.dark(),
-        theme: ThemeData.light(),
+        darkTheme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF168B61), brightness: Brightness.dark), scaffoldBackgroundColor: const Color(0xFF18241F), useMaterial3: true),
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF168B61)), scaffoldBackgroundColor: Colors.white, useMaterial3: true),
       title: 'Spot365',
       /*theme: ThemeData(
 

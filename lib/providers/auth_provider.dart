@@ -8,6 +8,7 @@ class AuthProvider with ChangeNotifier {
   bool get loading => _loading;
   String? _token;
   String? get getToken =>_token;
+  void clearSession() { _token = null; notifyListeners(); }
   Future<bool> login(BuildContext context, String email, String password) async {
     _loading = true;
     notifyListeners();
@@ -89,11 +90,12 @@ class AuthProvider with ChangeNotifier {
   }
 
   // Password Update Logic
-  Future<Map<String, dynamic>> updatePassword(String newPass, String confirmPass, String token) async {
+  Future<Map<String, dynamic>> updatePassword(String currentPass, String newPass, String confirmPass, String token) async {
     _loading = true;
     notifyListeners();
 
     final result = await AuthApi.updatePassword(
+      currentPassword: currentPass,
       newPassword: newPass,
       confirmPassword: confirmPass,
       token: token,
@@ -118,7 +120,7 @@ class AuthProvider with ChangeNotifier {
         backgroundColor: res['status'] ? Colors.green : Colors.red,
       ));
       if(res['status'] ){
-        print("abd${res}");
+
         _token = res['token'];
         await Authtokenuser.setToken(_token!);
         return true;

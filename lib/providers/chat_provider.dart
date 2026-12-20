@@ -22,40 +22,92 @@ class ChatProvider with ChangeNotifier {
   String? olderCursor;
   int? conversationId;
   String? _token;
+  int _generation = 0;
+  bool _disposed = false;
+  bool _foreground = true, _syncing = false, _initialized = false;
+  int _after = 0, _acked = 0, _delay = 5;
+  DateTime? _typedAt;
+  bool? online, typing;
+  String get presenceLabel => typing == true ? 'typing…' : online == true ? 'Online' : online == false ? 'Offline' : 'Status unavailable';
+  bool _current(int generation) => !_disposed && generation == _generation;
+  void _notify() { if (!_disposed) notifyListeners(); }
 
   Future<void> open(String token, int id) async {
+    realtime.stop();
+    final generation = ++_generation;
     _token = token;
     conversationId = id;
     messages.clear();
+    _after = _acked = 0; _syncing = false; _initialized = false; _typedAt = null; online = typing = null;
     final page = await service.messages(token, id);
+    if (!_current(generation)) return;
     _merge(page.items);
     olderCursor = page.nextCursor;
-    await service.read(token, id);
-    realtime.startPolling(refreshLatest);
-    notifyListeners();
+    for (final message in page.items) { if ((message.id ?? 0) > _after) _after = message.id!; }
+    if (!_current(generation)) return;
+    _initialized = true;
+    if (_foreground) realtime.startPolling(refreshLatest, delay: () => _delay);
+    _notify();
   }
 
+  void textChanged(String value) {
+    final wasTyping = _isTyping;
+    _typedAt = value.trim().isEmpty ? null : DateTime.now();
+    if (!wasTyping && _typedAt != null) realtime.wake();
+  }
+  bool get _isTyping => _typedAt != null && DateTime.now().difference(_typedAt!).inMilliseconds < 4500;
+
+  void setForeground(bool value) {
+    _foreground = value;
+    if (!value) {
+      realtime.stop(); _typedAt = null; online = typing = null;
+      _notify();
+    } else if (_initialized && _token != null && conversationId != null) {
+      realtime.startPolling(refreshLatest, delay: () => _delay);
+      realtime.wake();
+    }
+  }
+
+  void pushHint(int id) { if (conversationId == id && _foreground) realtime.wake(); }
+
   Future<void> refreshLatest() async {
-    if (_token == null || conversationId == null) return;
+    if (_token == null || conversationId == null || !_foreground || !_initialized || _syncing) return;
+    final generation = _generation;
+    final requested = _after;
+    _syncing = true;
     try {
-      final page = await service.messages(_token!, conversationId!);
-      _merge(page.items);
-      notifyListeners();
+      final data = await service.sync(_token!, conversationId!, afterId: requested,
+        readThrough: requested > _acked ? requested : null, typing: _isTyping);
+      if (!_current(generation) || !_foreground) return;
+      _acked = requested;
+      _merge(data.messages);
+      for (final message in data.messages) { if ((message.id ?? 0) > _after) _after = message.id!; }
+      online = data.online; typing = data.typing;
+      _delay = data.hasMore || _isTyping || typing == true ? 3 : data.messages.isNotEmpty || online == true ? 5 : 15;
+      _notify();
     } on ChatApiException catch (error) {
-      if (error.status == 401) onUnauthorized?.call();
+      if (_current(generation)) {online = typing = null; _notify(); if (error.status == 401) onUnauthorized?.call();}
+      rethrow;
+    } catch (_) {
+      if (_current(generation)) {online = typing = null; _notify();}
+      rethrow;
+    } finally {
+      if (_current(generation)) _syncing = false;
     }
   }
 
   Future<void> loadOlder() async {
     if (olderCursor == null || _token == null || conversationId == null) return;
+    final generation = _generation;
     final page = await service.messages(
       _token!,
       conversationId!,
       cursor: olderCursor,
     );
+    if (!_current(generation)) return;
     _merge(page.items);
     olderCursor = page.nextCursor;
-    notifyListeners();
+    _notify();
   }
 
   Future<void> send(String text, int myId, String myName) async {
@@ -71,7 +123,7 @@ class ChatProvider with ChangeNotifier {
       state: 'sending',
     );
     messages.add(optimistic);
-    notifyListeners();
+    _notify();
     await _persist(optimistic);
   }
 
@@ -80,11 +132,12 @@ class ChatProvider with ChangeNotifier {
     final index = messages.indexOf(failed);
     final sending = failed.copyWith(state: 'sending');
     if (index >= 0) messages[index] = sending;
-    notifyListeners();
+    _notify();
     await _persist(sending);
   }
 
   Future<void> _persist(ChatMessage optimistic) async {
+    final generation = _generation;
     try {
       final canonical = await service.send(
         _token!,
@@ -92,18 +145,21 @@ class ChatProvider with ChangeNotifier {
         optimistic.message,
         optimistic.clientMessageId!,
       );
+      if (!_current(generation)) return;
       final index = messages.indexWhere(
         (message) => message.clientMessageId == optimistic.clientMessageId,
       );
       if (index >= 0) messages[index] = canonical;
       _dedupe();
+      _typedAt = null;
+      realtime.wake();
     } on ChatApiException catch (error) {
       if (error.status == 401) onUnauthorized?.call();
-      _markFailed(optimistic.clientMessageId!);
+      if (_current(generation)) _markFailed(optimistic.clientMessageId!);
     } catch (_) {
-      _markFailed(optimistic.clientMessageId!);
+      if (_current(generation)) _markFailed(optimistic.clientMessageId!);
     }
-    notifyListeners();
+    _notify();
   }
 
   void _markFailed(String clientId) {
@@ -115,7 +171,7 @@ class ChatProvider with ChangeNotifier {
 
   void addRealtime(ChatMessage message) {
     _merge([message]);
-    notifyListeners();
+    _notify();
   }
 
   void _merge(Iterable<ChatMessage> incoming) {
@@ -151,8 +207,20 @@ class ChatProvider with ChangeNotifier {
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  void close() {
+    _generation++;
+    realtime.stop();
+    _token = null;
+    conversationId = null;
+    olderCursor = null;
+    _after = _acked = 0; _syncing = false; _initialized = false; online = typing = null; _typedAt = null;
+    messages.clear();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    _generation++;
     realtime.dispose();
     super.dispose();
   }
