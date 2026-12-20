@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:spot365/elements/property_widget_element.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_provider.dart';
-import 'package:spot365/screens/PropertyListScreen.dart';
+import 'package:spot365/screens/property_list_screen.dart';
 import 'package:spot365/components/ad_banner.dart';
 
 
@@ -37,12 +37,9 @@ class _HomeTabContentState extends State<HomeTabContent> {
 
   Future<void> _initData() async {
     String? savedToken = await Authtokenuser.getToken();
-    if (savedToken != null) {
-      setState(() => token = savedToken);
-      Future.microtask(() =>
-          Provider.of<GroupProvider>(context, listen: false).initGroups(token)
-      );
-    }
+    if (!mounted || savedToken == null) return;
+    setState(() => token = savedToken);
+    await context.read<GroupProvider>().initGroups(savedToken);
   }
 
   @override

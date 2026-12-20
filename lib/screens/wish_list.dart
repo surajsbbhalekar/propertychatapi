@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/property_provider.dart';
-import 'package:spot365/elements/property_widget_element.dart';
-import 'package:spot365/screens/PropertyInquiryListScreen.dart';
 import 'package:spot365/services/api_urls.dart';
 
 class WishlistScreen extends StatefulWidget {
@@ -27,23 +25,11 @@ String? token;
   }
 
   Future<void> _initData() async {
-    // 1. Token read karein
-    String? savedToken = await Authtokenuser.getToken();
-    if (savedToken != null) {
-      setState(() {
-        token = savedToken;
-      });
-      Future.microtask(() =>
-          Provider.of<PropertyProvider>(context, listen: false)
-              .fetchMyWishlist(token!)
-      );
-      // 2. Provider ke through groups fetch karein
-      // listen: false zaroori hai kyunki hum build method ke bahar hain
-
-    } else {
-      // Agar token nahi milta toh login par bhej sakte hain
-      print("Token not found");
-    }}
+    final savedToken = await Authtokenuser.getToken();
+    if (!mounted || savedToken == null) return;
+    setState(() => token = savedToken);
+    await context.read<PropertyProvider>().fetchMyWishlist(savedToken);
+  }
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -125,7 +111,7 @@ String? token;
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 15,
             offset: const Offset(0, 5),
           )
@@ -180,9 +166,9 @@ String? token;
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.5), // Glassmorphism effect
+                      color: Colors.black.withValues(alpha: 0.5), // Glassmorphism effect
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.5),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.5),
                     ),
                     child: const Icon(
                       Icons.close,
@@ -266,9 +252,5 @@ String? token;
         Text(label, style: TextStyle(color: Colors.grey[700], fontSize: 12)),
       ],
     );
-  }
-  // Dummy methods for UI stability
-  void _showPrivateInquiry(BuildContext context, dynamic property) {
-    print("Opening chat for ${property['id']}");
   }
 }

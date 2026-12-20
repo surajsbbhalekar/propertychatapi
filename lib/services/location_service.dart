@@ -40,8 +40,7 @@ class LocationService {
         return jsonDecode(res.body);
       }
       return [];
-    } catch (e) {
-      print("Error fetching states: $e");
+    } catch (_) {
       return [];
     }
   }
@@ -58,8 +57,7 @@ class LocationService {
         return jsonDecode(res.body);
       }
       return [];
-    } catch (e) {
-      print("Error fetching districts: $e");
+    } catch (_) {
       return [];
     }
   }
@@ -76,8 +74,7 @@ class LocationService {
         return jsonDecode(res.body);
       }
       return [];
-    } catch (e) {
-      print("Error fetching cities: $e");
+    } catch (_) {
       return [];
     }
   }
@@ -94,8 +91,7 @@ class LocationService {
         return jsonDecode(res.body);
       }
       return [];
-    } catch (e) {
-      print("Error searching localities: $e");
+    } catch (_) {
       return [];
     }
   }

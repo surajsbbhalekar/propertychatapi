@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 
-import 'package:spot365/HomePage.dart';
-import 'package:spot365/screens/MainHomeTabs.dart';
-import 'package:spot365/screens/OnboardingScreen.dart';
+import 'package:spot365/screens/main_home_tabs.dart';
+import 'package:spot365/screens/onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -14,12 +13,13 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  Timer? _startupTimer;
   @override
   void initState() {
     super.initState();
 
     // 3 सेकंड बाद HomePage पर जाए
-    Timer(const Duration(seconds: 1), () async {
+    _startupTimer = Timer(const Duration(seconds: 1), () async {
       final prefs = await SharedPreferences.getInstance();
       bool isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
       if (!mounted) return;
@@ -41,6 +41,12 @@ class _SplashScreenState extends State<SplashScreen> {
         );
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _startupTimer?.cancel();
+    super.dispose();
   }
 
   @override

@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take property photos for listings you create.</string>
+	<string>Take property photos or scan a one-time Spot365 web login QR code.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Select property photos for listings you create.</string>
 	<key>UILaunchStoryboardName</key>

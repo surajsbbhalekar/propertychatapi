@@ -1,24 +1,22 @@
-import 'dart:ui'; // Required for ImageFilter.blur
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:responsive_sizer/responsive_sizer.dart';
-import 'package:spot365/components/Colors.dart';
-import 'package:spot365/components/CustomLoader.dart';
-import 'package:spot365/providers/LanguageProvider.dart';
+import 'package:spot365/components/app_colors.dart';
+import 'package:spot365/components/custom_loader.dart';
+import 'package:spot365/providers/locale_provider.dart';
 import 'package:spot365/utill/routes_name.dart';
 
 class LanguageSelectionScreen extends StatefulWidget {
   const LanguageSelectionScreen({super.key});
 
   @override
-  _LanguageSelectionScreenState createState() =>
+  State<LanguageSelectionScreen> createState() =>
       _LanguageSelectionScreenState();
 }
 
 class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
-  String? _selectedLanguage = 'English (device\'s language)';
   bool _isLoading = false; // Loading state
 
   @override
@@ -113,12 +111,12 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
 
                       await Future.delayed(const Duration(seconds: 2));
 
-                      if (mounted) {
+                      if (context.mounted) {
                         setState(() {
                           _isLoading = false;
                         });
 
-                        Navigator.pushNamed(context, RoutesName.Login);
+                        Navigator.pushNamed(context, RoutesName.login);
                       }
                     },
                     child: _isLoading
@@ -137,12 +135,6 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     );
   }
 
-  // Method to handle language selection
-  void _onLanguageSelected(String language) {
-    setState(() {
-      _selectedLanguage = language;
-    });
-  }
 }
 
 // LanguageTile widget for each language option

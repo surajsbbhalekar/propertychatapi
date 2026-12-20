@@ -1,17 +1,45 @@
+import 'package:flutter/foundation.dart';
+
 class ApiUrls {
-  // Override at build/run time with:
-  // --dart-define=API_BASE_URL=https://api.example.com/api
-  // --dart-define=APP_BASE_URL=https://api.example.com
+  // LAN defaults apply only to debug; production builds require explicit HTTPS.
+  static const String localDebugHost = '192.168.1.6';
+  static const int localDebugPort = 8000;
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.example.invalid/api',
+    defaultValue: kDebugMode ? 'http://192.168.1.6:8000/api' : 'https://api.example.invalid/api',
   );
-
   static const String domainbaseUrl = String.fromEnvironment(
     'APP_BASE_URL',
-    defaultValue: 'https://api.example.invalid',
+    defaultValue: kDebugMode ? 'http://192.168.1.6:8000' : 'https://api.example.invalid',
   );
-  static void validateReleaseConfiguration() { const release = bool.fromEnvironment('dart.vm.product'); if (release && (!baseUrl.startsWith('https://') || baseUrl.contains('example.invalid'))) { throw StateError('A production HTTPS API_BASE_URL is required for release builds.'); } }
+
+  // Explicit opt-in for disposable Google test accounts on the trusted LAN.
+  // Never transmit Google identity tokens over HTTP from a profile/release build.
+  static const bool allowLocalGoogleHttp = kDebugMode &&
+      bool.fromEnvironment('ALLOW_LOCAL_GOOGLE_HTTP', defaultValue: false);
+
+  static bool isLocalDebugHttp(Uri uri) => kDebugMode &&
+      uri.scheme == 'http' && uri.host == localDebugHost &&
+      uri.port == localDebugPort && uri.userInfo.isEmpty &&
+      !uri.authority.contains('@');
+
+  static bool isSecureHttps(Uri uri) => uri.scheme == 'https' &&
+      uri.host.isNotEmpty && uri.userInfo.isEmpty && !uri.authority.contains('@');
+
+  static bool allowsMedia(Uri uri) => isSecureHttps(uri) || isLocalDebugHttp(uri);
+
+  static bool allowsGoogleTransport(Uri uri) => isSecureHttps(uri) ||
+      (allowLocalGoogleHttp && isLocalDebugHttp(uri));
+
+  static void validateReleaseConfiguration() {
+    if (!kReleaseMode) return;
+    for (final value in [baseUrl, domainbaseUrl]) {
+      final uri = Uri.tryParse(value);
+      if (uri == null || !isSecureHttps(uri) || uri.host.endsWith('.invalid')) {
+        throw StateError('Production HTTPS API_BASE_URL and APP_BASE_URL are required.');
+      }
+    }
+  }
 
   static const String updateProfile = '$baseUrl/update-profile';
   static const String updatePassword = '$baseUrl/update-password';
@@ -27,6 +55,8 @@ class ApiUrls {
   static const String ads = '$baseUrl/ads';
 
   static const String login = '$baseUrl/login';
+  static const String googleMobileConfig = '$baseUrl/auth/google/mobile-config';
+  static const String googleMobileLogin = '$baseUrl/auth/google/mobile';
   static const String register = '$baseUrl/register';
   static const String logout = '$baseUrl/logout';
   static const String forgotPassword = '$baseUrl/forgot-password';
@@ -43,9 +73,9 @@ class ApiUrls {
   static const String getProperty = '$baseUrl/propertieslist';
   static const String deleteProperty = '$baseUrl/property/delete';
   static const String propertyDetails = '$baseUrl/properties';
-  static const String Updateproperty = '$baseUrl/properties/update';
-  static const String AddpropertyImage = '$baseUrl/properties/add-images';
-  static const String RemovePropertyImage = '$baseUrl/properties/remove-image';
+  static const String updateProperty = '$baseUrl/properties/update';
+  static const String addPropertyImage = '$baseUrl/properties/add-images';
+  static const String removePropertyImage = '$baseUrl/properties/remove-image';
 
   // Kept for compatibility with legacy callers that are not part of the current backend.
   static const String profile = '$baseUrl/profile';

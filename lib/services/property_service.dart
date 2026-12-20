@@ -5,16 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spot365/services/api_urls.dart';
-import 'dart:io'; // <--- Yeh hona chahiye
-import 'package:http/http.dart' as http;
 class PropertyService {
 
 
   Future<dynamic> creategroup(String groupName, String token,XFile? imageFile) async {
     try {
-      String burl=ApiUrls.creatgroup;
-     // var request = http.MultipartRequest('POST', Uri.parse("${ApiUrls.creatgroup}"));
-      var request = http.MultipartRequest('POST', Uri.parse("${ApiUrls.creatgroup}"));
+     // var request = http.MultipartRequest('POST', Uri.parse(ApiUrls.creatgroup));
+      var request = http.MultipartRequest('POST', Uri.parse(ApiUrls.creatgroup));
 
       request.headers.addAll({
         'Authorization': 'Bearer $token',
@@ -37,17 +34,14 @@ class PropertyService {
       var response = await request.send();
     //  var streamedResponse = await http.Response.fromStream(response);
       var result=await http.Response.fromStream(response);
-      print("result ${result.body}");
 
       if (result.statusCode == 200) {
         return json.decode(result.body);
       } else {
-        print("History Error: ${result.body}");
         return null;
       }
-    } catch (e) {
-      print("Connection Error: $e");
-      return [];
+    } catch (_) {
+      return null;
     }
   }
 
@@ -63,7 +57,7 @@ class PropertyService {
       });
       // 1. Data Conversion (Map<String, dynamic> to Map<String, String>)
       data.forEach((key, value) {
-        request.fields[key] = value.toString();
+        if (value != null) request.fields[key] = value.toString();
       });
 
       // 2. Multi-Platform Image Handling
@@ -90,16 +84,14 @@ class PropertyService {
      // var response = await request.send();
 
       // Response check karne ke liye (Debug)
-      final respStr = await response.stream.bytesToString();
+      await response.stream.drain<void>();
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         return true;
       } else {
-        print("Store Error: ${response}");
         return false;
       }
-    } catch (e) {
-      print("Connection Error: $e");
+    } catch (_) {
       return false;
     }
   }
@@ -107,7 +99,7 @@ class PropertyService {
   Future<Map<String, dynamic>> getProperties(String token, int groupId, {int page = 1}) async {
     try {
       // Endpoint: /groups/{id}/properties?page=1
-      final url = Uri.parse("${ApiUrls.getProperty}/${groupId}?page=$page");
+      final url = Uri.parse("${ApiUrls.getProperty}/$groupId?page=$page");
 
       final response = await http.get(
         url,
@@ -127,11 +119,11 @@ class PropertyService {
           'current_page': decoded['data']['current_page'] ?? 1,
         };
       } else {
-        print("Error: ${response.statusCode} - ${response.body}");
+
+
         return {'data': [], 'last_page': 1};
       }
-    } catch (e) {
-      print("Service Exception: $e");
+    } catch (_) {
       return {'data': [], 'last_page': 1};
     }
   }
@@ -151,8 +143,7 @@ class PropertyService {
         return true;
       }
       return false;
-    } catch (e) {
-      print("Delete Service Error: $e");
+    } catch (_) {
       return false;
     }
   }
@@ -204,18 +195,15 @@ class PropertyService {
         };
       }
       return {'data': [], 'last_page': 1};
-    } catch (e) {
-      print("Service Error: $e");
+    } catch (_) {
       return {'data': [], 'last_page': 1};
     }
   }
 
   Future<Map<String, dynamic>> fetchGlobalGroups(String token, {String query = "", int page = 1}) async {
     try {
-      print("ji");
       // URL mein search query aur page number dono bhej rahe hain
       final String url = "${ApiUrls.groupsearch}?search=$query&page=$page";
-      print("ji ${url}");
       final response = await http.get(
         Uri.parse(url),
         headers: {
@@ -227,7 +215,6 @@ class PropertyService {
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> decoded = json.decode(response.body);
-        print("data ${decoded}");
         return {
           'data': decoded['data'] ?? [],
           'last_page': decoded['last_page'] ?? 1,
@@ -235,14 +222,13 @@ class PropertyService {
         };
       }
       return {'data': [], 'last_page': 1};
-    } catch (e) {
-      print("Service Error: $e");
+    } catch (_) {
       return {'data': [], 'last_page': 1};
     }
   }
   Future<bool> leaveGroup(String token, int groupId) async {
     final response = await http.post(
-      Uri.parse("${ApiUrls.leavegroups}/${groupId}"),
+      Uri.parse("${ApiUrls.leavegroups}/$groupId"),
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
@@ -262,22 +248,22 @@ class PropertyService {
         },
       );
       return response.statusCode == 200;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
 
   Future<Map<String, dynamic>> getMyWishlist(String token) async {
     final response = await http.get(
-      Uri.parse('${ApiUrls.mywishlist}'), // Aapka route URL
+      Uri.parse(ApiUrls.mywishlist), // Aapka route URL
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
       },
     );
-    print("Status Code: ${response.statusCode}");
     if (response.statusCode == 200) {
-      print("rvesponse data ${response.body}");
+
+
       return json.decode(response.body);
     } else {
       return {'success': false, 'message': 'Failed to load wishlist'};
@@ -314,9 +300,8 @@ class PropertyService {
           'message': data['message'] ?? "Something went wrong"
         };
       }
-    } catch (e) {
-      print("Wishlist Error: $e");
-      return {'success': false, 'message': e.toString()};
+    } catch (_) {
+      return {'success': false, 'message': 'Network request failed'};
     }
   }
 
@@ -346,7 +331,6 @@ class PropertyService {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-print("vc ${data}");
         // Laravel Paginate structure check karein
         if (data['status'] == true) {
           return {
@@ -357,11 +341,11 @@ print("vc ${data}");
           };
         }
       } else {
-        print("mServer Error: ${response.body}");
+
+
       }
       return null;
-    } catch (e) {
-      print("Exception in GroupService: $e");
+    } catch (_) {
       return null;
     }
   }
@@ -379,7 +363,7 @@ print("vc ${data}");
 
   Future<bool> updateProperty(int id, String token, Map<String, dynamic> data) async {
     final response = await http.post(
-      Uri.parse('${ApiUrls.Updateproperty}/${id}'),
+      Uri.parse('${ApiUrls.updateProperty}/$id'),
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',
@@ -392,7 +376,7 @@ print("vc ${data}");
   Future<bool> addPropertyImages(int id, String token, List<XFile> images) async {
     var request = http.MultipartRequest(
       'POST',
-      Uri.parse('${ApiUrls.AddpropertyImage}/${id}'),
+      Uri.parse('${ApiUrls.addPropertyImage}/$id'),
     );
 
     request.headers.addAll({
@@ -424,7 +408,7 @@ print("vc ${data}");
 
   Future<bool> removePropertyImage(int id, String token, String imageUrl) async {
     final response = await http.post(
-      Uri.parse('${ApiUrls.RemovePropertyImage}/$id'),
+      Uri.parse('${ApiUrls.removePropertyImage}/$id'),
       headers: {
         'Authorization': 'Bearer $token',
         'Accept': 'application/json',

@@ -53,8 +53,9 @@ class AdService {
             }),
           )
           .timeout(const Duration(seconds: 8));
-      if (r.statusCode < 200 || r.statusCode >= 300)
+      if (r.statusCode < 200 || r.statusCode >= 300) {
         return const AdClickResult(null);
+      }
       final value =
           (jsonDecode(r.body) as Map<String, dynamic>)['destination_url'];
       final uri = value is String ? Uri.tryParse(value) : null;
@@ -84,7 +85,7 @@ class AdService {
 
   bool _safe(Uri? uri) =>
       uri != null &&
-      !uri.hasUserInfo &&
+      uri.userInfo.isEmpty && !uri.authority.contains('@') &&
       (uri.scheme == 'https' && uri.host.isNotEmpty ||
           uri.scheme == 'spot365' &&
               const {'property', 'group'}.contains(uri.host));

@@ -9,19 +9,16 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:record/record.dart';
-import 'package:spot365/elements/PropertyMapPicker.dart';
-import 'package:spot365/providers/auth_provider.dart';
+import 'package:spot365/elements/property_map_picker.dart';
 import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/providers/property_provider.dart';
-import 'package:spot365/screens/PropertyInquiryListScreen.dart';
+import 'package:spot365/screens/property_inquiry_list_screen.dart';
 import 'package:spot365/services/api_urls.dart';
 import 'package:spot365/services/auth_api.dart';
 import 'package:spot365/services/location_service.dart';
 import 'package:spot365/services/property_chat_service.dart';
 import 'package:spot365/services/property_service.dart';
-import '../../elements/property_widget_element.dart';
-import 'package:http/http.dart' as http;
+import 'package:spot365/elements/property_widget_element.dart';
 class PropertyListScreen extends StatefulWidget {
   final dynamic group;
   final String token;
@@ -39,9 +36,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   bool isCheckingMembership = true;
   bool isJoining = false;
   String? membershipStatus;
-  String? SelectCityName="";
-  int? selectedLocalityId=0;
-  int? selectedCityId=0;
+  String? selectedCityName;
+  int? selectedCityId;
   @override
   void initState() {
     super.initState();
@@ -68,6 +64,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
 
     // Service call to check membership
     final status = await PropertyService().getGroupMembershipStatus(widget.token, widget.group['id']);
+    if (!mounted) return;
     setState(() {
       membershipStatus = status;
       isMember = status == 'approved';
@@ -79,10 +76,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     }
   }
   void authuserdata() async {
-    print("hit");
-    final provider = Provider.of<AuthProvider>(context, listen: false);
-    final userData = await AuthApi.getAuthUser(provider.getToken!);
-    print(" user data${userData}");
+    final userData = await AuthApi.getAuthUser(widget.token);
+    if (!mounted) return;
     // 1. Apni ID nikalein (SharedPreferences se ya jahan aapne save ki ho)
     //myId = userData?.id; // Make sure login ke waqt 'user_id' save kiya ho
     if (userData != null) {
@@ -93,15 +88,17 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     }
   }
   void _loadProperties() {
-    Future.microtask(() =>
-        Provider.of<PropertyProvider>(context, listen: false).initProperties(widget.token, widget.group['id'])
-    );
+    Future.microtask(() {
+      if (!mounted) return;
+      context.read<PropertyProvider>().initProperties(widget.token, widget.group['id']);
+    });
   }
 
   // Join Group Function
   Future<void> _handleJoin() async {
     setState(() => isJoining = true);
     final status = await PropertyService().joinGroup(widget.token, widget.group['id']);
+    if (!mounted) return;
     setState(() {
       membershipStatus = status;
       isMember = status == 'approved';
@@ -129,12 +126,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
             onPressed: () async {
               // API Call to delete group
               bool success = await PropertyService().deleteGroup(widget.token, widget.group['id']);
-              if (success) {
-                Navigator.pop(context); // Dialog band
-                Navigator.pop(context); // Screen se bahar (MainHomeTabs par)
-
-                // Provider ko refresh karein taaki list se group gayab ho jaye
-                Provider.of<GroupProvider>(context, listen: false).initGroups(widget.token);
+              if (success && context.mounted && mounted) {
+                final groups = this.context.read<GroupProvider>();
+                final navigator = Navigator.of(context);
+                groups.initGroups(widget.token);
+                navigator.pop();
+                navigator.pop();
               }
             },
             child: const Text("Delete Everything", style: TextStyle(color: Colors.white)),
@@ -156,11 +153,11 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
             onPressed: () async {
               Navigator.pop(context);
               bool success = await PropertyService().leaveGroup(widget.token, widget.group['id']);
-              if (success) {
+              if (success && mounted) {
                 setState(() {
-                  isMember = false; // Turant UI change ho jayega aur Join View dikhega
+                  isMember = false;
                 });
-                ScaffoldMessenger.of(context).showSnackBar(
+                ScaffoldMessenger.of(this.context).showSnackBar(
                   const SnackBar(content: Text("You have left the group")),
                 );
               }
@@ -340,14 +337,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () async {
-              Navigator.pop(context); // Dialog band karein
-
-              // Provider call karein (jo humne deleteProperty banaya tha)
-              final prov = Provider.of<PropertyProvider>(context, listen: false);
+              final prov = this.context.read<PropertyProvider>();
+              Navigator.pop(context);
               bool success = await prov.deleteProperty(property['id'], widget.token);
 
-              if (success) {
-                ScaffoldMessenger.of(context).showSnackBar(
+              if (success && mounted) {
+                ScaffoldMessenger.of(this.context).showSnackBar(
                   const SnackBar(content: Text("Deleted Successfully"), backgroundColor: Colors.red),
                 );
               }
@@ -401,9 +396,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                 left: 20, right: 20, top: 15,
               ),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.85),
+                color: Colors.white.withValues(alpha: 0.85),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-                border: Border.all(color: Colors.white.withOpacity(0.4), width: 1.5),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1.5),
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -450,9 +445,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                           setModalState(() {
                             selectedStateId = v;
                             selectedDistrictId = null;
+                            selectedCityId = null;
                             districts = [];
+                            cities = [];
                           });
-                          var fetched = await LocationService.getDistricts(v!);
+                          if (v == null) return;
+                          final fetched = await LocationService.getDistricts(v);
+                          if (!context.mounted || selectedStateId != v) return;
                           setModalState(() => districts = fetched);
                         },
                       );
@@ -474,13 +473,32 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   selectedCityId = null;
                   cities = [];
                 });
-                var fetched = await LocationService.getCities(v!);
+                if (v == null) return;
+                final fetched = await LocationService.getCities(v);
+                if (!context.mounted || selectedDistrictId != v) return;
                 setModalState(() => cities = fetched);
               },
             );
           },
         ),
 
+                    if (selectedDistrictId != null)
+                      FutureBuilder<List<dynamic>>(
+                        future: cities.isEmpty
+                            ? LocationService.getCities(selectedDistrictId!)
+                            : Future.value(cities),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasData) cities = snapshot.data!;
+                          return _locationGlassDropdown<int>(
+                            hint: "Select City/Taluka",
+                            value: selectedCityId,
+                            items: cities.map((e) => DropdownMenuItem<int>(
+                              value: e['id'], child: Text(e['name']),
+                            )).toList(),
+                            onChanged: (v) => setModalState(() => selectedCityId = v),
+                          );
+                        },
+                      ),
                     _buildGlassField(manualLocalityCont, "Nagar / Village Name", Icons.holiday_village),
                     _buildGlassField(pincodeCont, "Pincode", Icons.pin_drop, isNum: true),
                     _buildGlassField(addrCont, "Full Address", Icons.location_on),
@@ -554,12 +572,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                               imgUrl,
                               property['id'],
                                   () => setModalState(() => existingImages.remove(imgUrl)) // UI update callback
-                          )).toList(),
+                          )),
                           // Nayi Images
                           ...newSelectedImages.map((file) => _buildNewImageTile(
                               file,
                                   () => setModalState(() => newSelectedImages.remove(file)) // UI update callback
-                          )).toList(),
+                          )),
                         ],
                       ),
                     ),
@@ -567,6 +585,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                     Consumer<PropertyProvider>(
                       builder: (context, provider, _) => GestureDetector(
                         onTap: provider.isSaving ? null : () async {
+                          if (selectedStateId == null || selectedDistrictId == null || selectedCityId == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text("Select state, district and city.")),
+                            );
+                            return;
+                          }
                           Map<String, dynamic> updateData = {
                             'title': titleCont.text,
                             'description': descCont.text,
@@ -578,6 +602,10 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                             'area': areaCont.text,
                             'area_type': selectedAreaType,
                             'pincode': pincodeCont.text,
+                            'states_id': selectedStateId.toString(),
+                            'districts_id': selectedDistrictId.toString(),
+                            'cities_or_talukas_id': selectedCityId.toString(),
+                            'manual_locality_name': manualLocalityCont.text,
                           };
 
                           // 1. Update Text Data
@@ -594,9 +622,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                             );
                           }
 
+                          if (!context.mounted) return;
                           if (textUpdate) {
+                            final messenger = ScaffoldMessenger.of(context);
                             Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Property Updated!"), backgroundColor: Colors.green));
+                            messenger.showSnackBar(const SnackBar(content: Text("Property Updated!"), backgroundColor: Colors.green));
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Update failed. Please check the details.")));
                           }
                         },
                         child: _buildGlassSubmitButton(provider.isSaving, "Update Changes"),
@@ -618,11 +650,11 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       margin: const EdgeInsets.only(right: 12, top: 10, bottom: 10),
       decoration: BoxDecoration(
         // --- GLASS TINT ---
-        color: Colors.white.withOpacity(0.4),
+        color: Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(15),
         // --- DASHED OR SOLID BORDER ---
         border: Border.all(
-          color: const Color(0xFF1B5E20).withOpacity(0.5),
+          color: const Color(0xFF1B5E20).withValues(alpha: 0.5),
           width: 1.5,
           style: BorderStyle.solid,
         ),
@@ -658,7 +690,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
           margin: const EdgeInsets.only(right: 12, top: 10, bottom: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: const Color(0xFF1B5E20).withOpacity(0.3), width: 1),
+            border: Border.all(color: const Color(0xFF1B5E20).withValues(alpha: 0.3), width: 1),
             boxShadow: const [
               BoxShadow(color: Colors.black12, blurRadius: 5, offset: Offset(0, 2))
             ],
@@ -699,7 +731,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: const Color(0xFF1B5E20).withOpacity(0.8),
+              color: const Color(0xFF1B5E20).withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(5),
             ),
             child: const Text(
@@ -728,14 +760,14 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
         ),
         // --- CRYSTAL BORDER ---
         border: Border.all(
-          color: Colors.white.withOpacity(0.3),
+          color: Colors.white.withValues(alpha: 0.3),
           width: 1.5,
         ),
         // --- GLOW SHADOW ---
         boxShadow: [
           if (!isSaving)
             BoxShadow(
-              color: const Color(0xFF1B5E20).withOpacity(0.3),
+              color: const Color(0xFF1B5E20).withValues(alpha: 0.3),
               blurRadius: 12,
               offset: const Offset(0, 6),
             )
@@ -772,10 +804,10 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       onLongPress: () async {
         // Confirmation Dialog call karein (optional)
         bool? confirm = await _showDeleteConfirmImage(context);
-        if(confirm == true) {
+        if (confirm == true && context.mounted) {
           final provider = Provider.of<PropertyProvider>(context, listen: false);
           bool ok = await provider.deleteImage(id, widget.token, url);
-          if(ok) onDeleteLocal();
+          if (ok && context.mounted) onDeleteLocal();
         }
       },
       child: Container(
@@ -795,7 +827,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       builder: (context) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), // Background blur karega
         child: AlertDialog(
-          backgroundColor: Colors.white.withOpacity(0.9), // Glass tint
+          backgroundColor: Colors.white.withValues(alpha: 0.9), // Glass tint
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
@@ -829,11 +861,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     );
   }
   void _showPrivateInquiry(BuildContext context, dynamic property) {
-    final TextEditingController _messageController = TextEditingController();
-    final ScrollController _chatScrollController = ScrollController();
+    final TextEditingController messageController = TextEditingController();
+    final ScrollController chatScrollController = ScrollController();
     bool isSending = false;
-    final AudioRecorder _audioRecorder = AudioRecorder(); // Audio record karne ke liye
-    bool isRecording = false;
 
     showModalBottomSheet(
       context: context,
@@ -882,14 +912,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                       return const Center(child: Text("No messages yet. Ask the owner!"));
                     }
                     return ListView.builder(
-                      controller: _chatScrollController,
+                      controller: chatScrollController,
                       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
                       itemCount: messages.length,
                       itemBuilder: (context, index) {
                         final msg = messages[index];
                         // Note: sender_id ko apni current auth user id se compare karein
                         // yahan logic check karein ke isMe true kab hoga
-                        print("myid ${myId.toString()}// sender_id:${msg['sender_id']} / creater Id:${widget.group['creator_id']}");
                          bool isMe = msg['sender_id'].toString() ==myId.toString(); //widget.group['creator_id'].toString();
                         return PropertyWidgetElement.buildChatBubble(msg['message'], isMe);//  _buildChatBubble(msg['message'], isMe);
                       },
@@ -911,7 +940,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                       child: ActionChip(
                         label: Text(msg, style: const TextStyle(fontSize: 12)),
                         onPressed: () {
-                          _messageController.text = msg;
+                          messageController.text = msg;
                         },
                       ),
                     )).toList(),
@@ -926,7 +955,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: _messageController,
+                        controller: messageController,
                         decoration: InputDecoration(
                           hintText: "Type your message...",
                           filled: true,
@@ -939,18 +968,18 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                     const SizedBox(width: 10),
                     GestureDetector(
                       onTap: isSending ? null : () async {
-                        if (_messageController.text.isEmpty) return;
+                        if (messageController.text.isEmpty) return;
 
                         setModalState(() => isSending = true);
                         bool success = await PropertyChatService().sendPropertyMessage(
                           token: widget.token,
                           receiverId: property['user_id'],
                           propertyId: property['id'],
-                          message: _messageController.text,
+                          message: messageController.text,
                         );
 
                         if (success) {
-                          _messageController.clear();
+                          messageController.clear();
                           // Chat refresh karne ke liye state update karein
                           setModalState(() {
                             isSending = false;
@@ -979,6 +1008,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   }
 
   void _showAddPropertySheet(BuildContext context) {
+    selectedCityId = null;
+    selectedCityName = null;
     // Controllers (Same as before)
     List<XFile> selectedImages = [];
     final titleCont = TextEditingController();
@@ -999,10 +1030,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     double? selectedLng;
     List<dynamic> states = [];
     List<dynamic> districts = [];
-    List<dynamic> cities = [];
-    List<dynamic> localities = [];
     String? pickedAddress;
-    String? pincode;
     final manualLocalityCont = TextEditingController();
 
   final provider= Provider.of<PropertyProvider>(context, listen: false);
@@ -1021,9 +1049,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                 left: 20, right: 20, top: 15,
               ),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.8), // Glass tint
+                color: Colors.white.withValues(alpha: 0.8), // Glass tint
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-                border: Border.all(color: Colors.white.withOpacity(0.4), width: 1.5),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1.5),
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -1068,10 +1096,17 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                           onChanged: (v) async {
                             setModalState(() {
                               selectedStateId = v;
-                              selectedDistrictId = null; // Reset niche wale dropdowns
+                              selectedDistrictId = null;
+                              selectedCityId = null;
+                              selectedCityName = null;
+                              selectedLat = null;
+                              selectedLng = null;
+                              pickedAddress = null;
                               districts = [];
                             });
-                            var fetched = await LocationService.getDistricts(v!);
+                            if (v == null) return;
+                            final fetched = await LocationService.getDistricts(v);
+                            if (!context.mounted || selectedStateId != v) return;
                             setModalState(() => districts = fetched);
                           },
                         );
@@ -1084,30 +1119,34 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                         hint: "Select District",
                         value: selectedDistrictId,
                         items: districts.map((e) => DropdownMenuItem<int>(value: e['id'], child: Text(e['name']))).toList(),
-                        onChanged: (v) async {
+                        onChanged: (v) {
                           setModalState(() {
                             selectedDistrictId = v;
                             selectedCityId = null;
-                            cities = [];
+                            selectedCityName = null;
+                            selectedLat = null;
+                            selectedLng = null;
+                            pickedAddress = null;
                           });
-                          var fetched = await LocationService.getCities(v!);
-                          setModalState(() => cities = fetched);
                         },
                       ),
 
-// 3. City/Taluka Dropdown
-                    /*if (selectedDistrictId != null)
-                      _locationGlassDropdown<int>(
-                        hint: "Select City/Taluka",
-                        value: selectedCityId,
-                        items: cities.map((e) => DropdownMenuItem<int>(value: e['id'], child: Text(e['name']))).toList(),
-                        onChanged: (v) => setModalState(() => selectedCityId = v),
-                      ),*/
+// City/Taluka search
                     if (selectedDistrictId != null)
                       GestureDetector(
-                        onTap: () => _showLiveSearchSheet(selectedDistrictId!, setModalState),
+                        onTap: () async {
+                          final city = await _showLiveSearchSheet(selectedDistrictId!);
+                          if (!context.mounted || city == null) return;
+                          setModalState(() {
+                            selectedCityId = city['id'];
+                            selectedCityName = city['name']?.toString();
+                            selectedLat = null;
+                            selectedLng = null;
+                            pickedAddress = null;
+                          });
+                        },
                         child: _buildGlassFieldDisplay(
-                            SelectCityName ?? "Select City/Taluka",
+                            selectedCityName ?? "Select City/Taluka",
                             Icons.location_city
                         ),
                       ),
@@ -1127,9 +1166,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(15),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.4),
+                              color: Colors.white.withValues(alpha: 0.4),
                               borderRadius: BorderRadius.circular(15),
-                              border: Border.all(color: Colors.white.withOpacity(0.5)),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
                             ),
                             child: Row(
                               children: [
@@ -1156,11 +1195,10 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                         GestureDetector(
                           onTap: () async {
                             // --- PRO TIP: Yahan City/District ka naam pass karein ---
-                            String cityName = cities.firstWhere((e) => e['id'] == selectedCityId, orElse: () => {'name': ''})['name'];
 // 1. Dropdown se names nikal lo (OrElse zaroori hai crash se bachne ke liye)
                             String sName = states.firstWhere((e) => e['id'] == selectedStateId, orElse: () => {'name': ''})['name'];
                             String dName = districts.firstWhere((e) => e['id'] == selectedDistrictId, orElse: () => {'name': ''})['name'];
-                            String cName = cities.firstWhere((e) => e['id'] == selectedCityId, orElse: () => {'name': ''})['name'];
+                            String cName = selectedCityName ?? '';
 
                             // 2. Manual fields se data lo
                             String locality = manualLocalityCont.text.trim();
@@ -1179,27 +1217,21 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
 
                             String finalSearchQuery = addressParts.join(", ");
 
-                            print("Bhej rahe hain: $finalSearchQuery");
                             final mresult = await Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) => PropertyMapPicker(initialSearchQuery: finalSearchQuery,address: addrCont.text,),
                               ),
                             );
-print("mresult data");
-                            if (mresult != null) {
-                              final LatLng result=mresult["latlng"];
-
-                              String address = await getAddressFromLatLng(result.latitude, result.longitude);
-
-                              setModalState(() {
-                                selectedLat = result.latitude;
-                                selectedLng = result.longitude;
-                                addrCont.text=mresult['address'];
-                                pickedAddress = address;
-
-                              });
-                            }
+                            if (!context.mounted || mresult == null) return;
+                            final LatLng result = mresult["latlng"];
+                            final String address = mresult['address']?.toString() ?? 'Location Picked';
+                            setModalState(() {
+                              selectedLat = result.latitude;
+                              selectedLng = result.longitude;
+                              addrCont.text = address;
+                              pickedAddress = address;
+                            });
                           },
                           child: Container(
                             height: 50,
@@ -1207,7 +1239,7 @@ print("mresult data");
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(colors: [Color(0xFF1B5E20), Color(0xFF388E3C)]),
                               borderRadius: BorderRadius.circular(15),
-                              boxShadow: [BoxShadow(color: const Color(0xFF1B5E20).withOpacity(0.3), blurRadius: 8)],
+                              boxShadow: [BoxShadow(color: const Color(0xFF1B5E20).withValues(alpha: 0.3), blurRadius: 8)],
                             ),
                             child: const Icon(Icons.map, color: Colors.white),
                           ),
@@ -1266,9 +1298,9 @@ print("mresult data");
                               width: 100,
                               margin: const EdgeInsets.only(right: 10, bottom: 10, top: 10),
                               decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.4),
+                                color: Colors.white.withValues(alpha: 0.4),
                                 borderRadius: BorderRadius.circular(15),
-                                border: Border.all(color: Colors.white.withOpacity(0.5)),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
                               ),
                               child: const Icon(Icons.add_a_photo_outlined, color: Color(0xFF1B5E20), size: 30),
                             ),
@@ -1317,7 +1349,7 @@ print("mresult data");
                                 ),
                               ],
                             );
-                          }).toList(),
+                          }),
                         ],
                       ),
                     ),
@@ -1333,7 +1365,13 @@ print("mresult data");
                           return;
                         }
 
-                        final Map<String, dynamic> data = {
+                        if (selectedStateId == null || selectedDistrictId == null || selectedCityId == null) {
+                           ScaffoldMessenger.of(context).showSnackBar(
+                             const SnackBar(content: Text("Select state, district and city.")),
+                           );
+                           return;
+                         }
+                         final Map<String, dynamic> data = {
                           'spotthreesixtygroup_id': widget.group['id'],
                           'title': titleCont.text,
                           'description': descCont.text,
@@ -1348,7 +1386,9 @@ print("mresult data");
                           'district_id': selectedDistrictId,
                           'city_id': selectedCityId,
                           'locality_name': manualLocalityCont.text, // Nagar/Village
-                          'pincode': pincodeCont.text, // Controller se uthaya
+                          'pincode': pincodeCont.text,
+                           if (selectedLat != null && selectedLng != null) 'latitude': selectedLat,
+                           if (selectedLat != null && selectedLng != null) 'longitude': selectedLng,
                           'is_mobile': 1,
 
                         };
@@ -1356,9 +1396,13 @@ print("mresult data");
                         final provider = Provider.of<PropertyProvider>(context, listen: false);
                         bool success = await provider.addProperty(data,selectedImages, widget.token);
 
+                        if (!context.mounted) return;
                         if (success) {
+                          final messenger = ScaffoldMessenger.of(context);
                           Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Property Saved!")));
+                          messenger.showSnackBar(const SnackBar(content: Text("Property Saved!")));
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Could not save property. Check the details and try again.")));
                         }
                       },
                       child:
@@ -1374,7 +1418,7 @@ print("mresult data");
                           boxShadow: [
                             if (!provider.isSaving)
                               BoxShadow(
-                                color: const Color(0xFF1B5E20).withOpacity(0.3),
+                                color: const Color(0xFF1B5E20).withValues(alpha: 0.3),
                                 blurRadius: 10,
                                 offset: const Offset(0, 5),
                               )
@@ -1419,9 +1463,9 @@ print("mresult data");
       margin: const EdgeInsets.only(bottom: 15),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
+        color: Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white.withOpacity(0.5)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: [
@@ -1443,12 +1487,13 @@ print("mresult data");
     );
   }
 
-  void _showLiveSearchSheet(int districtId, StateSetter setModalState) {
+  Future<Map<String, dynamic>?> _showLiveSearchSheet(int districtId) async {
     List<dynamic> liveCities = [];
     bool isLoading = false;
-    Timer? _debounce; // Server bachane ke liye (Debounce)
-
-    showModalBottomSheet(
+    Timer? debounce;
+    int revision = 0;
+    try {
+      return await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -1471,12 +1516,22 @@ print("mresult data");
                 ),
                 onChanged: (value) {
                   // Debouncing: User ke rukne ka wait karo (500ms)
-                  if (_debounce?.isActive ?? false) _debounce!.cancel();
-                  _debounce = Timer(const Duration(milliseconds: 500), () async {
-                    if (value.length < 2) return;
-
+                  debounce?.cancel();
+                  final request = ++revision;
+                  if (value.trim().length < 2) {
+                    setSheetState(() { liveCities = []; isLoading = false; });
+                    return;
+                  }
+                  debounce = Timer(const Duration(milliseconds: 500), () async {
+                    if (!context.mounted) return;
                     setSheetState(() => isLoading = true);
-                    var results = await LocationService.getCitiesSearch(districtId, searchQuery: value);
+                    List<dynamic> results = [];
+                    try {
+                      results = await LocationService.getCitiesSearch(districtId, searchQuery: value.trim());
+                    } catch (_) {
+                      // A failed lookup can be retried by editing the search.
+                    }
+                    if (!context.mounted || request != revision) return;
                     setSheetState(() {
                       liveCities = results;
                       isLoading = false;
@@ -1494,14 +1549,7 @@ print("mresult data");
                     return ListTile(
                       title: Text(liveCities[index]['name']),
                       onTap: () {
-                        print("live cities ${liveCities}");
-                        setModalState(() {
-                          selectedCityId = liveCities[index]['id'];
-                          SelectCityName = liveCities[index]['name'];
-                        });
-                        print("live cities ${SelectCityName}");
-
-                        Navigator.pop(context);
+                        Navigator.pop(context, Map<String, dynamic>.from(liveCities[index] as Map));
                       },
                     );
                   },
@@ -1511,124 +1559,13 @@ print("mresult data");
           ),
         ),
       ),
-    );
-  }
-
-  void _showSearchDialog(String title, List<dynamic> items, Function(int?) onSelect) {
-    TextEditingController _filter = TextEditingController();
-    List<dynamic> filteredItems = List.from(items);
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white.withOpacity(0.9),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(title, style: const TextStyle(color: Color(0xFF1B5E20))),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // SEARCH FIELD
-                TextField(
-                  controller: _filter,
-                  decoration: InputDecoration(
-                    hintText: "Search here...",
-                    prefixIcon: const Icon(Icons.search),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onChanged: (v) {
-                    setDialogState(() {
-                      filteredItems = items
-                          .where((e) => e['name'].toString().toLowerCase().contains(v.toLowerCase()))
-                          .toList();
-                    });
-                  },
-                ),
-                const SizedBox(height: 10),
-                // LIST
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: filteredItems.length,
-                    itemBuilder: (context, index) {
-                      return ListTile(
-                        title: Text(filteredItems[index]['name']),
-                        onTap: () {
-                          onSelect(filteredItems[index]['id']);
-                          Navigator.pop(context);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _searchableLocationDropdown({
-    required String hint,
-    required int? value,
-    required List<dynamic> items,
-    required Function(int?) onChanged,
-  })
-  {
-    // Current selected name nikalne ke liye
-    String selectedName = items.firstWhere(
-            (e) => e['id'] == value,
-        orElse: () => {'name': hint}
-    )['name'];
-
-    return GestureDetector(
-      onTap: () {
-        // Searchable Dialog khulega
-        _showSearchDialog(hint, items, onChanged);
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 15),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.4),
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: Colors.white.withOpacity(0.5)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              selectedName,
-              style: TextStyle(
-                color: value != null ? Colors.black87 : Colors.black54,
-                fontWeight: value != null ? FontWeight.w600 : FontWeight.normal,
-              ),
-            ),
-            const Icon(Icons.search, color: Color(0xFF1B5E20), size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-  Future<String> getAddressFromLatLng(double lat, double lng) async {
-    try {
-      // Nominatim (OpenStreetMap) ka free reverse geocoding
-      final url = Uri.parse('https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lng&zoom=18&addressdetails=1');
-      final response = await http.get(url, headers: {'User-Agent': 'com.spot365.app'});
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        // 'display_name' mein pura address hota hai
-        return data['display_name'] ?? "Location Picked";
-      }
-    } catch (e) {
-      print("Address Error: $e");
+      );
+    } finally {
+      revision++;
+      debounce?.cancel();
     }
-    return "Location Picked";
   }
+
   Widget _locationGlassDropdown<T>({
     required T? value,
     required List<DropdownMenuItem<T>> items,
@@ -1640,17 +1577,17 @@ print("mresult data");
       margin: const EdgeInsets.only(bottom: 15), // Har dropdown ke beech gap
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
+        color: Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white.withOpacity(0.5), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
-          value: value,
+          value: items.any((item) => item.value == value) ? value : null,
           isExpanded: true, // Dropdown ko box ke barabar stretch karega
           hint: Text(hint, style: TextStyle(color: Colors.grey.shade700, fontSize: 14)),
           icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF1B5E20)),
-          dropdownColor: Colors.white.withOpacity(0.9), // Glassy menu background
+          dropdownColor: Colors.white.withValues(alpha: 0.9), // Glassy menu background
           borderRadius: BorderRadius.circular(15),
           items: items,
           onChanged: onChanged,
@@ -1664,9 +1601,9 @@ print("mresult data");
     return Container(
       margin: const EdgeInsets.only(bottom: 15),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
+        color: Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white.withOpacity(0.5)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
       ),
       child: TextField(
         controller: controller,
@@ -1689,9 +1626,9 @@ print("mresult data");
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.4),
+        color: Colors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.white.withOpacity(0.5)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
@@ -1699,25 +1636,6 @@ print("mresult data");
           icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF1B5E20)),
           items: items.map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontWeight: FontWeight.w600)))).toList(),
           onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-// 4. Input Field Design Helper
-  Widget _buildField(TextEditingController controller, String label, IconData icon, {bool isNum = false, int maxLines = 1}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        keyboardType: isNum ? TextInputType.number : TextInputType.text,
-        maxLines: maxLines,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon, color: const Color(0xFF1B5E20), size: 20),
-          filled: true,
-          fillColor: Colors.grey[100],
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
         ),
       ),
     );

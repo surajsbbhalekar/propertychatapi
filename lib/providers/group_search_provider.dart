@@ -35,7 +35,6 @@ class GroupSearcProvider with ChangeNotifier {
 
       _currentQuery = query;
       final response = await PropertyService.searchGroups(query: query,token:token, page: _currentPage);
-    print("vvvv${response}");
       if (response != null) {
         _groups = response['groups'];
         _currentPage = response['current_page'];

@@ -1,7 +1,6 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-import 'Colors.dart';
+import 'app_colors.dart';
 
 class CustomLoader extends StatelessWidget {
   const CustomLoader({
