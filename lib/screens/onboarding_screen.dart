@@ -78,7 +78,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
       // Navigate after reveal completes
       Future.delayed(const Duration(milliseconds: 900), () {
-        if (!context.mounted) return;
+        if (!mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             builder: (_) => const AuthScreen(),

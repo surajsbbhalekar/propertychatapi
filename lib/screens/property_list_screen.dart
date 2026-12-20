@@ -943,7 +943,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                           messageController.text = msg;
                         },
                       ),
-                    )),
+                    )).toList(),
                   ),
                 ),
               ),
