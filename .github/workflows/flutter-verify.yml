@@ -44,10 +44,15 @@ jobs:
         env:
           API_BASE_URL: ${{ vars.SPOT365_API_BASE_URL }}
           APP_BASE_URL: ${{ vars.SPOT365_APP_BASE_URL }}
+          LOCAL_LAN_APK: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[local apk]') }}
         run: |
           args=()
-          if [[ -n "$API_BASE_URL" ]]; then args+=("--dart-define=API_BASE_URL=$API_BASE_URL"); fi
-          if [[ -n "$APP_BASE_URL" ]]; then args+=("--dart-define=APP_BASE_URL=$APP_BASE_URL"); fi
+          if [[ "$LOCAL_LAN_APK" == "true" ]]; then
+            args+=("--dart-define=API_BASE_URL=http://192.168.1.6:8000/api" "--dart-define=APP_BASE_URL=http://192.168.1.6:8000" "--dart-define=ALLOW_LOCAL_GOOGLE_HTTP=true")
+          else
+            if [[ -n "$API_BASE_URL" ]]; then args+=("--dart-define=API_BASE_URL=$API_BASE_URL"); fi
+            if [[ -n "$APP_BASE_URL" ]]; then args+=("--dart-define=APP_BASE_URL=$APP_BASE_URL"); fi
+          fi
           flutter build apk --debug "${args[@]}"
       - name: Android APK signing certificate
         if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/app-debug.apk') != '' }}
