@@ -84,7 +84,7 @@ class AdService {
 
   bool _safe(Uri? uri) =>
       uri != null &&
-      !uri.hasUserInfo &&
+      uri.userInfo.isEmpty && !uri.authority.contains('@') &&
       (uri.scheme == 'https' && uri.host.isNotEmpty ||
           uri.scheme == 'spot365' &&
               const {'property', 'group'}.contains(uri.host));
