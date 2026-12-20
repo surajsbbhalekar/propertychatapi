@@ -139,7 +139,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       ])),
       if (_cities.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: DropdownButtonFormField<int>(
         key: ValueKey(_cities.map((c) => c['id']).join(',')),
-        value: _cities.any((c) => c['id'] == _city?['id']) ? _city?['id'] as int? : null,
+        value: _cities.any((c) => c['id'] == _city?['id']) ? (_city?['id'] as int?) : null,
         decoration: const InputDecoration(labelText: 'Select city'),
         isExpanded: true,
         items: _cities.map((c) => DropdownMenuItem<int>(value: c['id'] as int, child: Text('${c['name']}, ${c['district'] ?? ''}', overflow: TextOverflow.ellipsis))).toList(),
