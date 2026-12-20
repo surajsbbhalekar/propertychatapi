@@ -16,7 +16,7 @@ class AuthApi {
 
   static Future<String> googleClientId() async {
     final uri = Uri.parse(ApiUrls.googleMobileConfig);
-    if (uri.scheme != 'https') throw StateError('Google login requires HTTPS');
+    if (!ApiUrls.allowsGoogleTransport(uri)) throw StateError('Google login requires HTTPS or explicit trusted-LAN debug opt-in');
     final response = await http.get(uri, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw StateError('Google login unavailable');
     final data = jsonDecode(response.body);
@@ -27,7 +27,7 @@ class AuthApi {
 
   static Future<Map<String, dynamic>> googleLogin(String idToken) async {
     final uri = Uri.parse(ApiUrls.googleMobileLogin);
-    if (uri.scheme != 'https') throw StateError('Google login requires HTTPS');
+    if (!ApiUrls.allowsGoogleTransport(uri)) throw StateError('Google login requires HTTPS or explicit trusted-LAN debug opt-in');
     final response = await http.post(uri, headers: {'Accept': 'application/json', 'Content-Type': 'application/json'}, body: jsonEncode({'id_token': idToken})).timeout(const Duration(seconds: 20));
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);

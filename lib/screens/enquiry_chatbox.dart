@@ -128,7 +128,7 @@ class _ChatPropertyCardState extends State<_ChatPropertyCard> {
     if (value is! String || value.trim().isEmpty) return null;
     try {
       final uri = Uri.tryParse(ApiUrls.domainbaseUrl)?.resolve(value);
-      return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && uri.userInfo.isEmpty ? uri.toString() : null;
+      return uri != null && ApiUrls.allowsMedia(uri) ? uri.toString() : null;
     } on FormatException {
       return null;
     }
