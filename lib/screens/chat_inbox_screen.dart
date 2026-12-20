@@ -111,16 +111,17 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
     final visible = _rows.where((r) => (!_unreadOnly || r.unreadCount > 0) &&
       ('${r.counterpartName} ${r.propertyTitle} ${r.lastMessagePreview ?? ''}').toLowerCase().contains(q)).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Spot365', style: TextStyle(fontWeight: FontWeight.w700)),
+      appBar: AppBar(title: Row(children: [Icon(Icons.home_work_outlined, color: scheme.primary, size: 28), const SizedBox(width: 8), Text('Spot365', style: TextStyle(fontWeight: FontWeight.w800, color: scheme.onSurface))]),
         actions: [
-          IconButton(tooltip: 'Theme', onPressed: () => context.read<ThemeProvider>().toggleTheme(), icon: const Icon(Icons.brightness_6_outlined)),
-          IconButton(tooltip: 'Nearby announcements', onPressed: _token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: _token!))), icon: const Icon(Icons.notifications_none)),
           IconButton(tooltip: 'Link web device', onPressed: _token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => LinkWebDeviceScreen(token: _token!))), icon: const Icon(Icons.qr_code_scanner)),
-          IconButton(tooltip: 'Sign out', onPressed: _logout, icon: const Icon(Icons.logout)),
+          PopupMenuButton<String>(tooltip: 'Chat settings', onSelected: (value) {
+            if (value == 'theme') context.read<ThemeProvider>().toggleTheme();
+            if (value == 'logout') _logout();
+          }, itemBuilder: (_) => const [PopupMenuItem(value: 'theme', child: Text('Change theme')), PopupMenuItem(value: 'logout', child: Text('Sign out'))]),
         ]),
       body: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4), child: Align(alignment: Alignment.centerLeft,
-          child: Text('Chats', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)))),
+          child: Text('Chats', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.8)))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: TextField(controller: _search,
           onChanged: (_) => setState(() {}), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search conversations', filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
@@ -128,20 +129,25 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
           const SizedBox(width: 8),
           ChoiceChip(label: const Text('Unread'), selected: _unreadOnly, onSelected: (_) => setState(() => _unreadOnly = true)),
         ])),
-        ListTile(leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.campaign_outlined, color: scheme.onPrimaryContainer)),
-          title: const Text('Nearby requirements'), subtitle: const Text('Property announcements by city'),
-          trailing: const Icon(Icons.chevron_right), onTap: _token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: _token!)))),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: Card(elevation: 0, margin: EdgeInsets.zero, color: scheme.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: scheme.outlineVariant)), child: ListTile(leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.campaign_outlined, color: scheme.onPrimaryContainer)),
+          title: const Text('Nearby requirements', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Property announcements by city'),
+          trailing: const Icon(Icons.chevron_right), onTap: _token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: _token!)))))),
         const Divider(height: 1),
         if (_error != null) ListTile(title: Text(_error!), trailing: TextButton(onPressed: _load, child: const Text('Retry'))),
         if (_busy) const LinearProgressIndicator(),
         Expanded(child: RefreshIndicator(onRefresh: _load, child: ListView(children: [
           if (visible.isEmpty && !_busy && _error == null)
             const Padding(padding: EdgeInsets.all(24), child: Text('No conversations yet. Open a property from Groups to start a conversation.')),
-          for (final row in visible) ListTile(
-            leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Text(row.counterpartName.isEmpty ? '?' : row.counterpartName.substring(0, 1).toUpperCase())),
-            title: Text(row.counterpartName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          for (final row in visible) Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+            tileColor: row.unreadCount > 0 ? scheme.primaryContainer.withValues(alpha: .42) : scheme.surface,
+            leading: CircleAvatar(radius: 24, backgroundColor: scheme.primaryContainer, child: Text(row.counterpartName.isEmpty ? '?' : row.counterpartName.substring(0, 1).toUpperCase(), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
+            title: Text(row.counterpartName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('${row.propertyTitle}\n${row.lastMessagePreview ?? 'Start a conversation'}', maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: row.unreadCount > 0 ? Badge(label: Text('${row.unreadCount}')) : null, onTap: () => _open(row)),
+            trailing: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (row.lastMessageAt != null) Text(TimeOfDay.fromDateTime(row.lastMessageAt!.toLocal()).format(context), style: Theme.of(context).textTheme.labelSmall),
+              if (row.unreadCount > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Badge(backgroundColor: scheme.primary, textColor: scheme.onPrimary, label: Text('${row.unreadCount}'))),
+            ]), onTap: () => _open(row))),
           if (_cursor != null) TextButton(onPressed: _busy ? null : () => _load(more: true), child: const Text('Load more')),
         ]))),
       ]),
