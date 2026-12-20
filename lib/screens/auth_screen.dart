@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
@@ -82,15 +83,20 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
             phoneCtrl.text.trim(), passCtrl.text,
           );
 
-    if (!success) return;
+    if (!success || !context.mounted) return;
+    await _completeLogin(context);
+  }
+
+  Future<void> _completeLogin(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isLoggedIn', true);
     if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const MainHomeTabs()),
-      (_) => false,
-    );
+    Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const MainHomeTabs()), (_) => false);
+  }
+
+  Future<void> _googleSignIn(BuildContext context) async {
+    final success = await context.read<AuthProvider>().loginWithGoogle(context);
+    if (success && context.mounted) await _completeLogin(context);
   }
 
   @override
@@ -104,9 +110,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
     final size = MediaQuery.of(context).size;
 
     final bgGradient = isDark
-        ? const LinearGradient(colors: [Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)])
+        ? const LinearGradient(colors: [Color(0xFF111E19), Color(0xFF203A30), Color(0xFF193D31)])
         : const LinearGradient(
-      colors: [Color(0xFFa8edea), Color(0xFFfed6e3)],
+      colors: [Color(0xFFE1F3EB), Color(0xFFFFFFFF)],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     );
@@ -281,6 +287,14 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                   ),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                const SizedBox(height: 14),
+                SizedBox(width: double.infinity, height: 50, child: OutlinedButton(
+                  onPressed: auth.loading ? null : () => _googleSignIn(context),
+                  style: OutlinedButton.styleFrom(backgroundColor: isDark ? const Color(0xff24382e) : Colors.white, foregroundColor: isDark ? Colors.white : const Color(0xff17342b), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  child: Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
+                )),
+              ],
               const SizedBox(height: 18),
               GestureDetector(
                 onTap: toggleMode,

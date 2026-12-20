@@ -27,6 +27,8 @@ class ApiUrls {
   static const String ads = '$baseUrl/ads';
 
   static const String login = '$baseUrl/login';
+  static const String googleMobileConfig = '$baseUrl/auth/google/mobile-config';
+  static const String googleMobileLogin = '$baseUrl/auth/google/mobile';
   static const String register = '$baseUrl/register';
   static const String logout = '$baseUrl/logout';
   static const String forgotPassword = '$baseUrl/forgot-password';

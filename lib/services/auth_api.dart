@@ -14,6 +14,28 @@ class AuthApi {
   }
 
 
+  static Future<String> googleClientId() async {
+    final uri = Uri.parse(ApiUrls.googleMobileConfig);
+    if (uri.scheme != 'https') throw StateError('Google login requires HTTPS');
+    final response = await http.get(uri, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) throw StateError('Google login unavailable');
+    final data = jsonDecode(response.body);
+    final id = data is Map ? data['client_id'] : null;
+    if (id is! String || !id.endsWith('.apps.googleusercontent.com')) throw StateError('Google login not configured');
+    return id;
+  }
+
+  static Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final uri = Uri.parse(ApiUrls.googleMobileLogin);
+    if (uri.scheme != 'https') throw StateError('Google login requires HTTPS');
+    final response = await http.post(uri, headers: {'Accept': 'application/json', 'Content-Type': 'application/json'}, body: jsonEncode({'id_token': idToken})).timeout(const Duration(seconds: 20));
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      if (data is Map<String, dynamic> && data['token'] is String && (data['token'] as String).isNotEmpty) return data;
+    }
+    return {'status': false, 'message': response.statusCode == 409 ? 'This email already has an account. Sign in using your existing account.' : response.statusCode == 403 ? 'Google sign-in is not available for this account.' : 'Google sign-in failed. Please try again.'};
+  }
+
   static Future<Map<String, dynamic>> login(String email, String password) async {
     final res = await http.post(
       Uri.parse(ApiUrls.login),

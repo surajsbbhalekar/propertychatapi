@@ -41,11 +41,30 @@ jobs:
         run: flutter test
       - name: Build Android debug APK
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: flutter build apk --debug
+        env:
+          API_BASE_URL: ${{ vars.SPOT365_API_BASE_URL }}
+          APP_BASE_URL: ${{ vars.SPOT365_APP_BASE_URL }}
+        run: |
+          args=()
+          if [[ -n "$API_BASE_URL" ]]; then args+=("--dart-define=API_BASE_URL=$API_BASE_URL"); fi
+          if [[ -n "$APP_BASE_URL" ]]; then args+=("--dart-define=APP_BASE_URL=$APP_BASE_URL"); fi
+          flutter build apk --debug "${args[@]}"
+      - name: Android APK signing certificate
+        if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/app-debug.apk') != '' }}
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload debug APK
         if: ${{ !cancelled() && hashFiles('build/app/outputs/flutter-apk/app-debug.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: spot365-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+      - name: Upload resolved dependency lock
+        if: steps.deps.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: spot365-pubspec-lock
+          path: pubspec.lock
           if-no-files-found: error
