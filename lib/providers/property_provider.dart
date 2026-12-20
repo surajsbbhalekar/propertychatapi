@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -109,13 +108,11 @@ class PropertyProvider with ChangeNotifier {
           // Agar API fail hui toh wapas add kar do
           _wishlistProperties.insert(index, backupProperty);
           notifyListeners();
-          print("API Error: Wishlist item rollback kiya gaya");
         }
-      } catch (e) {
+      } catch (_) {
         // Network error par rollback
         _wishlistProperties.insert(index, backupProperty);
         notifyListeners();
-        print("Provider Error: $e");
       }
     }
   }
@@ -126,12 +123,11 @@ class PropertyProvider with ChangeNotifier {
 
     try {
       final result = await _service.getMyWishlist(token);
-      print("result data ${result} ");
       if (result['status'] == 'success') {
         _wishlistProperties = result['data']['data'];
       }
-    } catch (e) {
-      print("Wishlist fetch error: $e");
+    } catch (_) {
+      // Preserve the current list on network failure.
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -181,8 +177,8 @@ class PropertyProvider with ChangeNotifier {
         _lastPage = result['last_page'] ?? 1;
         _currentPage++;
       }
-    } catch (e) {
-      print("Provider Error: $e");
+    } catch (_) {
+      // Preserve the current list on network failure.
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -197,7 +193,6 @@ class PropertyProvider with ChangeNotifier {
   Future<bool> addProperty(Map<String, dynamic> data,List<XFile> images, String token) async {
     _isSaving = true; // Loader chalu
     notifyListeners();
-print("save");
     try {
       bool success = await _service.storeProperty(data,images, token);
 
@@ -207,8 +202,7 @@ print("save");
         return true;
       }
       return false;
-    } catch (e) {
-      print("Insert Error: $e");
+    } catch (_) {
       return false;
     } finally {
       _isSaving = false; // Loader band
@@ -226,7 +220,6 @@ print("save");
    // bool previousStatus = _properties[index]['is_liked'] ?? false;
     var currentLikeValue = _properties[index]['is_liked'];
     bool isCurrentlyLiked = !(currentLikeValue == 1 || currentLikeValue == true);
-    print("cuureent liked ${isCurrentlyLiked}");
     // 3. OPTIMISTIC UPDATE: API ka wait kiye bagair UI badal do
     _properties[index]['is_liked'] = isCurrentlyLiked ? 0 : 1;
     notifyListeners();
@@ -239,17 +232,15 @@ print("save");
         // Agar API fail ho jaye, toh wapas purani state par le aao
         _properties[index]['is_liked'] = isCurrentlyLiked ? 1 : 0;
         notifyListeners();
-        print("Wishlist API Error: ${result['message']}");
       } else {
         // Agar success ho, toh server ka exact status set kardo (liked/unliked)
         _properties[index]['is_liked'] = isCurrentlyLiked ? 1 : 0;
         notifyListeners();
       }
-    } catch (e) {
+    } catch (_) {
       // Catch error: State rollback
       _properties[index]['is_liked'] = isCurrentlyLiked ? 1 : 0;
       notifyListeners();
-      print("Provider Wishlist Error: $e");
     }
   }
 }

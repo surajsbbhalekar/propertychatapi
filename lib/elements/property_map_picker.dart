@@ -11,7 +11,7 @@ final String? address;
   const PropertyMapPicker({super.key, this.initialSearchQuery,this.address});
 
   @override
-  _PropertyMapPickerState createState() => _PropertyMapPickerState();
+  State<PropertyMapPicker> createState() => _PropertyMapPickerState();
 }
 
 class _PropertyMapPickerState extends State<PropertyMapPicker> {
@@ -25,7 +25,6 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
     super.initState();
     // Agar piche se city/district ka naam aaya hai, toh auto-search karo
     if (widget.initialSearchQuery != null) {
-      print("init state map ${widget.initialSearchQuery}");
 
       _searchAddress(widget.initialSearchQuery!);
       _searchCont.text=widget.initialSearchQuery!;
@@ -40,10 +39,10 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
      // finalQuery = "$query, Maharashtra, India";
      // finalQuery = "$query, Maharashtra, India";
     //}
-    print("print ${finalQuery}");
     try {
       final url = 'https://nominatim.openstreetmap.org/search?q=$finalQuery&format=json&limit=1';
       final response = await http.get(Uri.parse(url));
+      if (!mounted) return;
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -56,11 +55,17 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
           setState(() => pickedLocation = newPos);
         }
       }
-    } catch (e) {
-      print("Search Error: $e");
+    } catch (_) {
+      // Preserve the last selected pin on lookup failure.
     } finally {
-      setState(() => isSearching = false);
+      if (mounted) setState(() => isSearching = false);
     }
+  }
+
+  @override
+  void dispose() {
+    _searchCont.dispose();
+    super.dispose();
   }
 
   @override
@@ -75,7 +80,7 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
               initialZoom: 15.0,
               onPositionChanged: (position, hasGesture) {
                 if (hasGesture) {
-                  setState(() => pickedLocation = position.center!);
+                  setState(() => pickedLocation = position.center);
                 }
               },
             ),
@@ -96,11 +101,11 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.95), // Thoda aur solid glassy look
+                color: Colors.white.withValues(alpha: 0.95), // Thoda aur solid glassy look
                 borderRadius: BorderRadius.circular(15),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
+                    color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 10,
                     offset: const Offset(0, 5),
                   )
@@ -158,6 +163,7 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
 
                 // 1. Reverse Geocoding call yahi pe kar lo
                 String finalAddress = await _getReverseAddress(pickedLocation);
+                if (!context.mounted) return;
 
                 // 2. Map wapas bhej rahe hain (Lat, Lng aur Address ke saath)
                 Navigator.pop(context, {
@@ -186,8 +192,8 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
         final data = json.decode(response.body);
         return data['display_name'] ?? "Location Picked";
       }
-    } catch (e) {
-      print("Reverse Geocode Error: $e");
+    } catch (_) {
+      // The pin remains usable if reverse geocoding is unavailable.
     }
     return "Location Picked";
   }

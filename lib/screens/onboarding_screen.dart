@@ -2,8 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
-import 'package:spot365/main.dart';
-import 'package:spot365/screens/AuthScreen.dart';
+import 'package:spot365/screens/auth_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -22,6 +21,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late AnimationController _centerAnim;
   late AnimationController _sideAnim;
   late Animation<double> _revealAnim;
+  AnimationController? _revealController;
 
   Offset circleCenter = Offset.zero;
 
@@ -45,6 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     _controller.dispose();
     _centerAnim.dispose();
     _sideAnim.dispose();
+    _revealController?.dispose();
     super.dispose();
   }
 
@@ -62,20 +63,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       });
 
       // Start reveal animation
+      _revealController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 900),
+      )..forward();
       _revealAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
         CurvedAnimation(
-          parent: AnimationController(
-            vsync: this,
-            duration: const Duration(milliseconds: 900),
-          )..forward(),
+          parent: _revealController!,
           curve: Curves.easeInOut,
         ),
       )..addListener(() {
-        setState(() {});
+        if (mounted) setState(() {});
       });
 
       // Navigate after reveal completes
       Future.delayed(const Duration(milliseconds: 900), () {
+        if (!context.mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             builder: (_) => const AuthScreen(),

@@ -2,8 +2,8 @@ import 'dart:io';
 import 'dart:async';
 import '../services/chat_service.dart';
 import '../services/chat_push_service.dart';
-import 'package:spot365/screens/ChatInboxScreen.dart';
-import 'package:spot365/screens/AnnouncementsScreen.dart';
+import 'package:spot365/screens/chat_inbox_screen.dart';
+import 'package:spot365/screens/announcements_screen.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +12,9 @@ import 'package:provider/provider.dart';
 import 'package:spot365/elements/property_widget_element.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_provider.dart';
-import 'package:spot365/screens/FilterScreen.dart';
-import 'package:spot365/screens/ProfileScreen.dart';
-import 'package:spot365/screens/PropertyListScreen.dart';
-import 'package:spot365/screens/SearchHomeScreen.dart';
+import 'package:spot365/screens/profile_screen.dart';
+import 'package:spot365/screens/property_list_screen.dart';
+import 'package:spot365/screens/search_home_screen.dart';
 import 'package:spot365/screens/wish_list.dart';
 
 
@@ -69,10 +68,8 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
       // 2. Provider ke through groups fetch karein
       // listen: false zaroori hai kyunki hum build method ke bahar hain
       if (mounted) Provider.of<GroupProvider>(context, listen: false).initGroups(token);
-    } else {
-      // Agar token nahi milta toh login par bhej sakte hain
-      print("Token not found");
-    }}
+    }
+  }
   Future<void> _beat() async {
     _heartbeatTimer?.cancel();
     if (!mounted || !_foreground || token.isEmpty || _beating) return;
@@ -94,7 +91,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     _searchcontroller.dispose();
     super.dispose();
   }
-  Widget HomeWidget(){
+  Widget _homeWidget(){
     return SafeArea(
       child: Column(
         children: [
@@ -177,7 +174,6 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                           isOwner: isOwner,
                           badge: group['members_count'].toString(),
                           onTap: () {
-                            print("Tapped on ${group}");
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -202,7 +198,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: _selectedIndex == 0 ? const ChatInboxScreen() : _selectedIndex == 1 ? HomeWidget() : const ProfileScreen(),
+      body: _selectedIndex == 0 ? const ChatInboxScreen() : _selectedIndex == 1 ? _homeWidget() : const ProfileScreen(),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         floatingActionButton: _selectedIndex == 1 && token.isNotEmpty ? FloatingActionButton(
           onPressed: () {
@@ -228,138 +224,6 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: 'Chats'),
           BottomNavigationBarItem(icon: Icon(Icons.groups_outlined), label: 'Groups'),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
-        ],
-      ),
-    );
-  }
-
-  void _showCreateGroupDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) =>
-          AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text("Create New Group"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              decoration: InputDecoration(
-                hintText: "Group Name",
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 15),
-            // Aap yahan dropdown ya chips daal sakte hain (Residential/Commercial)
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel")),
-          ElevatedButton(
-            onPressed: () {
-              // Yahan aapka API call jayega jo humne pehle discuss kiya tha
-              Navigator.pop(context);
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF126C4B)),
-            child: const Text("Create", style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-  Widget _buildPropertyCard({
-    required String title,
-    required String members,
-    required bool isGradient,
-    required String imagePath,
-    String? badge,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: isGradient
-            ? const LinearGradient(
-          colors: [Color(0xFF168B61), Color(0xFF126C4B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        )
-            : null,
-        color: isGradient ? null : Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(15),
-      child: Row(
-        children: [
-          // Image with Purple Border
-          Container(
-            padding: const EdgeInsets.all(2), // Border thickness
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isGradient ? Colors.white.withOpacity(0.5) : Colors.green.shade200,
-                width: 2,
-              ),
-            ),
-            child: CircleAvatar(
-              radius: 25,
-              backgroundColor: Colors.white,
-              backgroundImage: AssetImage(imagePath),
-            ),
-          ),
-          const SizedBox(width: 15),
-          // Text Content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: isGradient ? Colors.white : Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  members,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isGradient ? Colors.white70 : Colors.grey,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // Trailing Icons / Badges
-          if (isGradient)
-            const Icon(Icons.more_vert, color: Colors.white)
-          else if (badge != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Text(
-                badge,
-
-
-
-                style: const TextStyle(
-                  color: Colors.green,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
         ],
       ),
     );

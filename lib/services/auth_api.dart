@@ -16,7 +16,7 @@ class AuthApi {
 
   static Future<Map<String, dynamic>> login(String email, String password) async {
     final res = await http.post(
-      Uri.parse("${ApiUrls.login}"),
+      Uri.parse(ApiUrls.login),
       headers: {"Content-Type": "application/json",'Accept':'application/json'},
       body: jsonEncode({"mobile": email, "password": password}),
     ).timeout(const Duration(seconds: 15));
@@ -27,7 +27,7 @@ class AuthApi {
   static Future<Map<String, dynamic>> register(
       String name, String email, String phone, String password) async {
     final res = await http.post(
-      Uri.parse("${ApiUrls.register}"),
+      Uri.parse(ApiUrls.register),
       headers: {"Content-Type": "application/json"},
       body: jsonEncode({
         "name": name,
@@ -42,7 +42,7 @@ class AuthApi {
 
   static Future<Map<String, dynamic>> forgotPassword(String email) async {
     final res = await http.post(
-      Uri.parse("${ApiUrls.forgotPassword}"),
+      Uri.parse(ApiUrls.forgotPassword),
       headers: {"Content-Type": "application/json",'Accept':'application/json'},
       body: jsonEncode({"email": email}),
     );
@@ -52,7 +52,7 @@ class AuthApi {
   static Future<Map<String, dynamic>?> getAuthUser(String token) async {
     try {
       final response = await http.get(
-        Uri.parse("${ApiUrls.authuser}"), // Aapka route URL
+        Uri.parse(ApiUrls.authuser), // Aapka route URL
         headers: {
           'Authorization': 'Bearer $token',
           'Accept': 'application/json',
@@ -66,7 +66,7 @@ class AuthApi {
       } else {
         return null;
       }
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
@@ -124,7 +124,7 @@ class AuthApi {
           'message': result['message'] ?? 'Password update failed'
         };
       }
-    } catch (e) {
+    } catch (_) {
       return {'success': false, 'message': 'Network error occurred'};
     }
   }

@@ -2,9 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
-import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/providers/group_search_provider.dart';
-import 'package:spot365/screens/PropertyListScreen.dart'; // Apna provider path check karein
+import 'package:spot365/screens/property_list_screen.dart'; // Apna provider path check karein
 
 class SearchHomeScreen extends StatefulWidget {
   const SearchHomeScreen({super.key});
@@ -20,6 +19,7 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
   String? token;
   Future<void> _initData() async {
     String? savedToken = await Authtokenuser.getToken();
+    if (!mounted) return;
     if (savedToken != null) {
       setState(() => token = savedToken);
       // Backend se details fetch karke controllers bharna
@@ -129,7 +129,7 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
           contentPadding: const EdgeInsets.all(10),
           leading: CircleAvatar(
             radius: 28,
-            backgroundColor: Colors.green.withOpacity(0.1),
+            backgroundColor: Colors.green.withValues(alpha: 0.1),
             backgroundImage: group['group_image'] != null
                 ? NetworkImage(group['group_image'])
                 : null,
@@ -166,7 +166,7 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
       width: width, height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 15, offset: const Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 15, offset: const Offset(0, 8))],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -174,9 +174,9 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.8), width: 1.5),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
             ),
             child: child,
           ),

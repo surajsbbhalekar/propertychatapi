@@ -24,18 +24,22 @@ class AuthProvider with ChangeNotifier {
       } else {
         _loading = false;
         notifyListeners();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(res['message'] ?? "Login failed"),
-          backgroundColor: Colors.redAccent,
-        ));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(res['message'] ?? "Login failed"),
+            backgroundColor: Colors.redAccent,
+          ));
+        }
         return false;
       }
-    } catch (e) {
+    } catch (_) {
       _loading = false;
       notifyListeners();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Something went wrong")),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Something went wrong")),
+        );
+      }
       return false;
     }
   }
@@ -58,10 +62,9 @@ class AuthProvider with ChangeNotifier {
         notifyListeners();
         return null;
       }*/
-    } catch (e) {
+    } catch (_) {
       _loading = false;
       notifyListeners();
-      print("Provider getDetails Error: $e");
       return null;
     }
   }
@@ -115,11 +118,13 @@ class AuthProvider with ChangeNotifier {
       _loading = false;
       notifyListeners();
 
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(res['message'] ?? "Registration completed"),
-        backgroundColor: res['status'] ? Colors.green : Colors.red,
-      ));
-      if(res['status'] ){
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(res['message'] ?? "Registration completed"),
+          backgroundColor: res['status'] == true ? Colors.green : Colors.red,
+        ));
+      }
+      if (res['status'] == true) {
 
         _token = res['token'];
         await Authtokenuser.setToken(_token!);
@@ -127,14 +132,14 @@ class AuthProvider with ChangeNotifier {
       }else{
         return false;
       }
-      return res['status'] ?? false;
-    } catch (e) {
+    } catch (_) {
       _loading = false;
-      print(e);
       notifyListeners();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Something went wrong")),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Something went wrong")),
+        );
+      }
       return false;
     }
   }

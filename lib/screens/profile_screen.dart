@@ -80,8 +80,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Stack(
           children: [
             // Soft Bubbles for visual depth
-            Positioned(top: -40, right: -40, child: _buildBubble(150, Colors.green.withOpacity(0.1))),
-            Positioned(bottom: 100, left: -50, child: _buildBubble(200, Colors.blue.withOpacity(0.05))),
+            Positioned(top: -40, right: -40, child: _buildBubble(150, Colors.green.withValues(alpha: 0.1))),
+            Positioned(bottom: 100, left: -50, child: _buildBubble(200, Colors.blue.withValues(alpha: 0.05))),
 
             SafeArea(
               child: SingleChildScrollView(
@@ -171,11 +171,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.4), // Higher white opacity for light theme
+              color: Colors.white.withValues(alpha: 0.4), // Higher white opacity for light theme
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withOpacity(0.5)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 20, spreadRadius: 5)
+                BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 20, spreadRadius: 5)
               ]
           ),
           child: child,
@@ -188,7 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildGlassTextField({required TextEditingController controller, required String hint, required IconData icon, bool isPass = false}) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.5),
+        color: Colors.white.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(15),
       ),
       child: TextField(
@@ -215,7 +215,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         decoration: BoxDecoration(
           gradient: const LinearGradient(colors: [Color(0xFF2E7D32), Color(0xFF81C784)]), // Green Gradient
           borderRadius: BorderRadius.circular(15),
-          boxShadow: [BoxShadow(color: Colors.green.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))],
+          boxShadow: [BoxShadow(color: Colors.green.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
         ),
         child: Center(
           child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
@@ -282,6 +282,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       token: token!,
     );
 
+    if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Profile updated successfully!"),

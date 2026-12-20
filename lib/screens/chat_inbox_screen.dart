@@ -1,18 +1,18 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/chat_push_service.dart';
-import 'LinkWebDeviceScreen.dart';
+import 'link_web_device_screen.dart';
 import 'package:provider/provider.dart';
 import '../helper/authtokenuser.dart';
 import '../model/conversation.dart';
 import '../providers/chat_provider.dart';
 import '../providers/auth_provider.dart';
-import '../providers/ThemeProvider.dart';
-import '../screens/AuthScreen.dart';
+import '../providers/theme_provider.dart';
+import '../screens/auth_screen.dart';
 import '../services/auth_api.dart';
 import '../services/chat_service.dart';
-import 'AnnouncementsScreen.dart';
-import 'EnquiryChatbox.dart';
+import 'announcements_screen.dart';
+import 'enquiry_chatbox.dart';
 
 class ChatInboxScreen extends StatefulWidget {
   const ChatInboxScreen({super.key});

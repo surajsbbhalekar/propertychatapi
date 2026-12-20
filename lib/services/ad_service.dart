@@ -53,8 +53,9 @@ class AdService {
             }),
           )
           .timeout(const Duration(seconds: 8));
-      if (r.statusCode < 200 || r.statusCode >= 300)
+      if (r.statusCode < 200 || r.statusCode >= 300) {
         return const AdClickResult(null);
+      }
       final value =
           (jsonDecode(r.body) as Map<String, dynamic>)['destination_url'];
       final uri = value is String ? Uri.tryParse(value) : null;

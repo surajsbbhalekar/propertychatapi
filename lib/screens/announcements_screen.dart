@@ -48,11 +48,13 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     setState(() { _busy = true; _error = null; });
     try {
       final result = await _request('GET', 'announcements', query: {'city_id': id, if (more) 'cursor': _cursor!});
-      if (mounted) setState(() {
-        final incoming = _list(result['data']);
-        _items = more ? [..._items, ...incoming] : incoming;
-        _cursor = result['next_cursor']?.toString();
-      });
+      if (mounted) {
+        setState(() {
+          final incoming = _list(result['data']);
+          _items = more ? [..._items, ...incoming] : incoming;
+          _cursor = result['next_cursor']?.toString();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not load announcements. Please retry.');
     } finally {
@@ -71,7 +73,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
         builder: (context, setDialogState) => AlertDialog(
           title: Text('Requirement in ${_city!['name']}'),
           content: SingleChildScrollView(child: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButtonFormField<String>(value: purpose, items: const [DropdownMenuItem(value: 'buy', child: Text('Buy')), DropdownMenuItem(value: 'rent', child: Text('Rent'))],
+            DropdownButtonFormField<String>(initialValue: purpose, items: const [DropdownMenuItem(value: 'buy', child: Text('Buy')), DropdownMenuItem(value: 'rent', child: Text('Rent'))],
               onChanged: (v) => setDialogState(() => purpose = v ?? 'buy')),
             TextFormField(controller: title, maxLength: 140, decoration: const InputDecoration(labelText: 'Property requirement'), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
             TextFormField(controller: area, maxLength: 120, decoration: const InputDecoration(labelText: 'Preferred area (optional)')),
@@ -85,9 +87,11 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
           ]))),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
             FilledButton(onPressed: () {
-              if (key.currentState!.validate()) Navigator.pop(context, {'city_id': _city!['id'], 'purpose': purpose,
-                'title': title.text.trim(), 'area': area.text.trim(), 'description': description.text.trim(),
-                if (budget.text.trim().isNotEmpty) 'budget_max': budget.text.trim()});
+              if (key.currentState!.validate()) {
+                Navigator.pop(context, {'city_id': _city!['id'], 'purpose': purpose,
+                  'title': title.text.trim(), 'area': area.text.trim(), 'description': description.text.trim(),
+                  if (budget.text.trim().isNotEmpty) 'budget_max': budget.text.trim()});
+              }
             }, child: const Text('Post'))],
         ),
       ));
@@ -139,7 +143,8 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
       ])),
       if (_cities.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: DropdownButtonFormField<int>(
         key: ValueKey(_cities.map((c) => c['id']).join(',')),
-        value: _cities.any((c) => c['id'] == _city?['id']) ? (_city?['id'] as int?) : null,
+        key: ValueKey(_cities.any((c) => c['id'] == _city?['id']) ? _city?['id'] : null),
+        initialValue: _cities.any((c) => c['id'] == _city?['id']) ? (_city?['id'] as int?) : null,
         decoration: const InputDecoration(labelText: 'Select city'),
         isExpanded: true,
         items: _cities.map((c) => DropdownMenuItem<int>(value: c['id'] as int, child: Text('${c['name']}, ${c['district'] ?? ''}', overflow: TextOverflow.ellipsis))).toList(),

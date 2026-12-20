@@ -42,8 +42,8 @@ class _FilterScreenState extends State<FilterScreen> {
         child: Stack(
           children: [
             // Background Bubbles
-            Positioned(top: 100, left: -30, child: _buildBubble(120, Colors.green.withOpacity(0.1))),
-            Positioned(bottom: 50, right: -20, child: _buildBubble(150, Colors.blue.withOpacity(0.05))),
+            Positioned(top: 100, left: -30, child: _buildBubble(120, Colors.green.withValues(alpha: 0.1))),
+            Positioned(bottom: 50, right: -20, child: _buildBubble(150, Colors.blue.withValues(alpha: 0.05))),
 
             SafeArea(
               child: SingleChildScrollView(
@@ -64,7 +64,7 @@ class _FilterScreenState extends State<FilterScreen> {
                           onSelected: (val) => setState(() => _selectedType = type),
                           selectedColor: Colors.green.shade700,
                           labelStyle: TextStyle(color: _selectedType == type ? Colors.white : Colors.black87),
-                          backgroundColor: Colors.white.withOpacity(0.5),
+                          backgroundColor: Colors.white.withValues(alpha: 0.5),
                         )).toList(),
                       ),
                     ),
@@ -82,7 +82,7 @@ class _FilterScreenState extends State<FilterScreen> {
                             max: 100000,
                             divisions: 20,
                             activeColor: Colors.green.shade700,
-                            inactiveColor: Colors.green.withOpacity(0.2),
+                            inactiveColor: Colors.green.withValues(alpha: 0.2),
                             labels: RangeLabels(
                               "₹${_priceRange.start.round()}",
                               "₹${_priceRange.end.round()}",
@@ -153,9 +153,9 @@ class _FilterScreenState extends State<FilterScreen> {
           width: double.infinity,
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.4),
+            color: Colors.white.withValues(alpha: 0.4),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.5)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
           ),
           child: child,
         ),
@@ -178,7 +178,7 @@ class _FilterScreenState extends State<FilterScreen> {
         decoration: BoxDecoration(
           gradient: const LinearGradient(colors: [Color(0xFF2E7D32), Color(0xFF81C784)]),
           borderRadius: BorderRadius.circular(15),
-          boxShadow: [BoxShadow(color: Colors.green.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))],
+          boxShadow: [BoxShadow(color: Colors.green.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))],
         ),
         child: const Center(
           child: Text("Apply Filters", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),

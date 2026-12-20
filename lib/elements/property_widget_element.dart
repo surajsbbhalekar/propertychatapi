@@ -17,7 +17,7 @@ class PropertyWidgetElement {
     String? badge,
     VoidCallback? onTap,
   }) {
-    final bool isDark = false;//Theme.of(context).brightness == Brightness.dark;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
 
     return Container(
@@ -35,17 +35,17 @@ class PropertyWidgetElement {
                 // SIMILAR LOOK FIX: Sabhi cards ko light green tint diya hai
                 color: isDark
                     ? (isOwner ? const Color(0xFF1E2A20) : const Color(0xFF1A1C1E))
-                    : const Color(0xFFE8F5E9).withOpacity(0.5), // Sabke liye same base
+                    : const Color(0xFFE8F5E9).withValues(alpha: 0.5), // Sabke liye same base
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
                   // Border color ko bhi green tone mein rakha hai consistent look ke liye
-                  color: const Color(0xFF22BE0D).withOpacity(isDark ? 0.3 : 0.2),
+                  color: const Color(0xFF22BE0D).withValues(alpha: isDark ? 0.3 : 0.2),
                   width: 1.2,
                 ),
                 boxShadow: [
                   if (!isDark)
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
+                      color: Colors.black.withValues(alpha: 0.03),
                       blurRadius: 15,
                       offset: const Offset(0, 6),
                     ),
@@ -58,7 +58,7 @@ class PropertyWidgetElement {
                     height: 60,
                     width: 60,
                     decoration: BoxDecoration(
-                      color: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
+                      color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Center(
@@ -98,7 +98,7 @@ class PropertyWidgetElement {
                                 size: 14, color: Color(0xFF22BE0D)),
                             const SizedBox(width: 6),
                             Text(
-                              "${members} ", // FIX: "members members" double nahi hoga ab
+                              "$members ", // FIX: "members members" double nahi hoga ab
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -122,7 +122,7 @@ class PropertyWidgetElement {
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF22BE0D).withOpacity(0.4),
+                            color: const Color(0xFF22BE0D).withValues(alpha: 0.4),
                             blurRadius: 6,
                             offset: const Offset(0, 3),
                           ),

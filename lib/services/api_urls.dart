@@ -43,9 +43,9 @@ class ApiUrls {
   static const String getProperty = '$baseUrl/propertieslist';
   static const String deleteProperty = '$baseUrl/property/delete';
   static const String propertyDetails = '$baseUrl/properties';
-  static const String Updateproperty = '$baseUrl/properties/update';
-  static const String AddpropertyImage = '$baseUrl/properties/add-images';
-  static const String RemovePropertyImage = '$baseUrl/properties/remove-image';
+  static const String updateProperty = '$baseUrl/properties/update';
+  static const String addPropertyImage = '$baseUrl/properties/add-images';
+  static const String removePropertyImage = '$baseUrl/properties/remove-image';
 
   // Kept for compatibility with legacy callers that are not part of the current backend.
   static const String profile = '$baseUrl/profile';

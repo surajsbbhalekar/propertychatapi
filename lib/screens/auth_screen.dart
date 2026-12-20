@@ -2,11 +2,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spot365/utill/routes_name.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
-import '../providers/ThemeProvider.dart';
-import 'MainHomeTabs.dart';
+import '../providers/theme_provider.dart';
+import 'main_home_tabs.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -74,36 +73,24 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _submit(BuildContext context) async {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final lang = Provider.of<LanguageProvider>(context, listen: false);
-    final isHindi = lang.isHindi;
-print("hello world Test");
     if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    final success = isLogin
+        ? await auth.login(context, emailCtrl.text.trim(), passCtrl.text)
+        : await auth.register(
+            context, nameCtrl.text.trim(), emailCtrl.text.trim(),
+            phoneCtrl.text.trim(), passCtrl.text,
+          );
 
-    bool success = false;
-
-    if (isLogin) {
-      success = await auth.login(context, emailCtrl.text.trim(), passCtrl.text);
-
-      if(success){
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('isLoggedIn', true);
-        Navigator.pushNamed(context, RoutesName.homePage);
-
-      }
-    } else {
-      success = await auth.register(
-        context,
-        nameCtrl.text.trim(),
-        emailCtrl.text.trim(),
-        phoneCtrl.text.trim(),
-        passCtrl.text,
-      );
-    }
-
-    if (success && mounted) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const MainHomeTabs()));
-    }
+    if (!success) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isLoggedIn', true);
+    if (!context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const MainHomeTabs()),
+      (_) => false,
+    );
   }
 
   @override
@@ -131,8 +118,8 @@ print("hello world Test");
           Container(decoration: BoxDecoration(gradient: bgGradient)),
 
           // floating glass circles
-          Positioned(top: -80, left: -40, child: _bgCircle(160, Colors.white.withOpacity(0.15))),
-          Positioned(bottom: -100, right: -60, child: _bgCircle(220, Colors.white.withOpacity(0.1))),
+          Positioned(top: -80, left: -40, child: _bgCircle(160, Colors.white.withValues(alpha: 0.15))),
+          Positioned(bottom: -100, right: -60, child: _bgCircle(220, Colors.white.withValues(alpha: 0.1))),
 
           // animated glass form
           Center(
@@ -176,9 +163,9 @@ print("hello world Test");
                 duration: const Duration(milliseconds: 300),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white12 : Colors.white.withOpacity(0.6),
+                  color: isDark ? Colors.white12 : Colors.white.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withOpacity(0.3)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                   boxShadow: [
                     BoxShadow(
                       color: isDark ? Colors.black45 : Colors.white70,
@@ -212,16 +199,16 @@ print("hello world Test");
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withOpacity(isDark ? 0.05 : 0.3),
-            Colors.white.withOpacity(isDark ? 0.02 : 0.15),
+            Colors.white.withValues(alpha: isDark ? 0.05 : 0.3),
+            Colors.white.withValues(alpha: isDark ? 0.02 : 0.15),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.35)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.25), blurRadius: 30, offset: const Offset(0, 10)),
-          BoxShadow(color: Colors.white.withOpacity(0.15), blurRadius: 10, offset: const Offset(-5, -5)),
+          BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 30, offset: const Offset(0, 10)),
+          BoxShadow(color: Colors.white.withValues(alpha: 0.15), blurRadius: 10, offset: const Offset(-5, -5)),
         ],
       ),
       child: BackdropFilter(
@@ -284,7 +271,7 @@ print("hello world Test");
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
                     elevation: 10,
-                    shadowColor: Colors.green.withOpacity(0.4),
+                    shadowColor: Colors.green.withValues(alpha: 0.4),
                   ),
                   child: auth.loading
                       ? const CircularProgressIndicator(color: Colors.white)
@@ -316,8 +303,8 @@ print("hello world Test");
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withOpacity(isDark ? 0.08 : 0.3),
-        border: Border.all(color: Colors.white.withOpacity(0.4)),
+        color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.3),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
       ),
       child: TextFormField(
         controller: controller,
@@ -341,8 +328,8 @@ print("hello world Test");
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withOpacity(isDark ? 0.08 : 0.3),
-        border: Border.all(color: Colors.white.withOpacity(0.4)),
+        color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.3),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
       ),
       child: TextFormField(
         controller: controller,

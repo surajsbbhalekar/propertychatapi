@@ -14,7 +14,6 @@ class GroupProvider with ChangeNotifier {
   String _currentSearchQuery = "";
   Timer? _debounce;
   // Search specific variables
-  bool _isSearching = false;
 
   List<dynamic> get groups => _groups;
   bool get isLoading => _isLoading;
@@ -67,7 +66,6 @@ class GroupProvider with ChangeNotifier {
 
   }
   Future<void> loadMoreGroups(String token) async {
-    print("load more group start");
     if (_isLoading || (_currentPage > _lastPage && _currentPage != 1)) return;
 
     _isLoading = true;
@@ -92,19 +90,21 @@ class GroupProvider with ChangeNotifier {
     final result = await _service.creategroup(name, token,imageFile);
 
     if (result != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result['message']), // "Group created and joined!"
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result['message'] ?? 'Group created'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
       // Create hote hi dobara list fetch karein taaki naya group dikh jaye
       await refreshGroups(token);
       notifyListeners();
 
-      Navigator.pop(context); // Dialog band karein
-    } else {
+      if (context.mounted) Navigator.pop(context);
+    } else if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Failed to create group")),
       );
@@ -122,11 +122,8 @@ class GroupProvider with ChangeNotifier {
 
     _debounce = Timer(const Duration(milliseconds: 600), () {
       if (query.isEmpty) {
-        _isSearching = false;
         initGroups(token); // Wapis My Groups par le jao
       } else {
-        _isSearching = true;
-        print("searching");
         _startNewSearch(token);
 
       }

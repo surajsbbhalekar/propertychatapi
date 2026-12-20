@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:spot365/screens/EnquiryChatbox.dart';
+import 'package:spot365/screens/enquiry_chatbox.dart';
 import 'package:spot365/services/auth_api.dart';
-import 'dart:ui';
 
 import 'package:spot365/services/property_chat_service.dart';
 import 'package:spot365/components/ad_banner.dart';
@@ -121,7 +119,7 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 4),
           )
@@ -133,7 +131,7 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
           tag: 'chat-${chat['id']}',
           child: CircleAvatar(
             radius: 28,
-            backgroundColor: const Color(0xFF1B5E20).withOpacity(0.1),
+            backgroundColor: const Color(0xFF1B5E20).withValues(alpha: 0.1),
             child: Text(
               userName.isNotEmpty ? userName[0].toUpperCase() : "?",
               style: const TextStyle(

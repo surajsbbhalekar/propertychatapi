@@ -1,11 +1,10 @@
 
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:spot365/screens/AuthScreen.dart';
-import 'package:spot365/screens/LanguageSelectionScreen.dart';
-import 'package:spot365/screens/MainHomeTabs.dart';
-import 'package:spot365/screens/SplashScreen.dart';
+import 'package:spot365/screens/auth_screen.dart';
+import 'package:spot365/screens/language_selection_screen.dart';
+import 'package:spot365/screens/main_home_tabs.dart';
+import 'package:spot365/screens/splash_screen.dart';
 import 'package:spot365/utill/routes_name.dart';
 
 class Routes {
@@ -14,11 +13,11 @@ class Routes {
     switch (settings.name) {
       case RoutesName.homePage:
     return MaterialPageRoute(builder: (_) => const MainHomeTabs());
-    case RoutesName.LanguagePage:
+    case RoutesName.languagePage:
         return MaterialPageRoute(builder: (_) => const LanguageSelectionScreen());
       case RoutesName.splash:
         return MaterialPageRoute(builder:(_)=>const SplashScreen());
-      case RoutesName.Login:
+      case RoutesName.login:
         return MaterialPageRoute(builder:(_)=>const AuthScreen());
       default:
         return _errorRoute();
