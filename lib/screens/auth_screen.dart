@@ -16,21 +16,10 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
-  bool isLogin = true;
-  bool showPassword = false;
-  bool showConfirmPassword = false;
-
   late AnimationController _animCtrl;
   late Animation<double> _fadeAnim;
 
-  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final ScrollController _scrollController = ScrollController();
-
-  final TextEditingController nameCtrl = TextEditingController();
-  final TextEditingController phoneCtrl = TextEditingController();
-  final TextEditingController emailCtrl = TextEditingController();
-  final TextEditingController passCtrl = TextEditingController();
-  final TextEditingController confirmCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -44,47 +33,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   void dispose() {
     _animCtrl.dispose();
     _scrollController.dispose();
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-    emailCtrl.dispose();
-    passCtrl.dispose();
-    confirmCtrl.dispose();
     super.dispose();
-  }
-
-  void toggleMode() {
-    setState(() {
-      isLogin = !isLogin;
-      _formKey = GlobalKey<FormState>();
-    });
-    _animCtrl.reset();
-    _animCtrl.forward();
-  }
-
-  String? _validateEmail(String? v, bool isHindi) {
-    //if (v == null || v.trim().isEmpty) return isHindi ? "कृपया ईमेल दर्ज करें" : "Please enter email";
-    //if (!v.contains('@') || !v.contains('.')) return isHindi ? "सही ईमेल दर्ज करें" : "Enter valid email";
-    return null;
-  }
-
-  String? _validatePassword(String? v, bool isHindi) {
-    if (v == null || v.isEmpty) return isHindi ? "कृपया पासवर्ड दर्ज करें" : "Please enter password";
-    if (v.length < 6) return isHindi ? "कम से कम 6 अक्षर" : "Minimum 6 characters";
-    return null;
-  }
-
-  Future<void> _submit(BuildContext context) async {
-    if (!_formKey.currentState!.validate()) return;
-    final auth = context.read<AuthProvider>();
-    final success = isLogin
-        ? await auth.login(context, emailCtrl.text.trim(), passCtrl.text)
-        : await auth.register(
-            context, nameCtrl.text.trim(), emailCtrl.text.trim(),
-            phoneCtrl.text.trim(), passCtrl.text,
-          );
-
-    if (!success || !context.mounted) return;
-    await _completeLogin(context);
   }
 
   Future<void> _completeLogin(BuildContext context) async {
@@ -198,7 +147,6 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   Widget _buildGlassCard(Size size, bool isDark, bool isHindi, AuthProvider auth) {
     return Container(
-      key: ValueKey(isLogin),
       width: size.width * 0.9,
       padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
@@ -219,16 +167,12 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
       ),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Form(
-          key: _formKey,
-          child: Column(
+        child: Column(
             children: [
               Icon(Icons.home_rounded, size: 72, color: isDark ? Colors.greenAccent : Colors.green.shade700),
               const SizedBox(height: 10),
               Text(
-                isLogin
-                    ? (isHindi ? "वापस स्वागत है 👋" : "Welcome Back 👋")
-                    : (isHindi ? "खाता बनाएँ 🏡" : "Create Account 🏡"),
+                isHindi ? 'Spot365 में स्वागत है' : 'Welcome to Spot365',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -237,131 +181,18 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
               ),
               const SizedBox(height: 24),
 
-              if (!isLogin) _glassField(Icons.person_outline, isHindi ? "पूरा नाम" : "Full Name", nameCtrl, isDark),
-              if (!isLogin) const SizedBox(height: 16),
-              if (!isLogin)
-                _glassField(Icons.phone_android, isHindi ? "मोबाइल नंबर" : "Mobile", phoneCtrl, isDark,
-                    keyboardType: TextInputType.phone, validator: (v) {
-                      if (v == null || v.isEmpty) return isHindi ? "कृपया मोबाइल नंबर डालें" : "Please enter mobile";
-                      if (v.length != 10) return isHindi ? "सही मोबाइल नंबर डालें" : "Enter valid mobile";
-                      return null;
-                    }),
-              if (!isLogin) const SizedBox(height: 16),
-
-              _glassField(Icons.email_outlined, isHindi ? "ईमेल" : "Email", emailCtrl, isDark,
-                  keyboardType: TextInputType.phone, validator: (v) => _validateEmail(v, isHindi)),
-              const SizedBox(height: 16),
-
-              _passwordField(Icons.lock_outline, isHindi ? "पासवर्ड" : "Password", passCtrl, isDark, showPassword,
-                      (v) => _validatePassword(v, isHindi), onToggle: () {
-                    setState(() => showPassword = !showPassword);
-                  }),
-              if (!isLogin) const SizedBox(height: 16),
-              if (!isLogin)
-                _passwordField(Icons.lock_outline, isHindi ? "पासवर्ड की पुष्टि करें" : "Confirm Password",
-                    confirmCtrl, isDark, showConfirmPassword, (v) {
-                      if (v != passCtrl.text) return isHindi ? "पासवर्ड मेल नहीं खा रहा" : "Passwords do not match";
-                      return null;
-                    }, onToggle: () {
-                      setState(() => showConfirmPassword = !showConfirmPassword);
-                    }),
-              const SizedBox(height: 28),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: auth.loading ? null : () => _submit(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark ? Colors.greenAccent.shade400 : Colors.green.shade600,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
-                    elevation: 10,
-                    shadowColor: Colors.green.withValues(alpha: 0.4),
-                  ),
-                  child: auth.loading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : Text(
-                    isLogin ? (isHindi ? "लॉगिन करें" : "Login") : (isHindi ? "साइन अप करें" : "Sign Up"),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
                 const SizedBox(height: 14),
                 SizedBox(width: double.infinity, height: 50, child: OutlinedButton(
                   onPressed: auth.loading ? null : () => _googleSignIn(context),
                   style: OutlinedButton.styleFrom(backgroundColor: isDark ? const Color(0xff24382e) : Colors.white, foregroundColor: isDark ? Colors.white : const Color(0xff17342b), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  child: Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
                 )),
               ],
-              const SizedBox(height: 18),
-              GestureDetector(
-                onTap: toggleMode,
-                child: Text(
-                  isLogin
-                      ? (isHindi ? "नया खाता बनाएँ" : "Create account")
-                      : (isHindi ? "पहले से खाता है? लॉगिन करें" : "Already have an account? Login"),
-                  style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w600),
-                ),
-              ),
+              if (kIsWeb || defaultTargetPlatform != TargetPlatform.android)
+                Text(isHindi ? 'Google लॉगिन Android ऐप पर उपलब्ध है।' : 'Google sign-in is available on the Android app.'),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _glassField(IconData icon, String hint, TextEditingController controller, bool isDark,
-      {TextInputType? keyboardType, String? Function(String?)? validator}) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.3),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
-      ),
-      child: TextFormField(
-        controller: controller,
-        validator: validator,
-        keyboardType: keyboardType,
-        style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: isDark ? Colors.white70 : Colors.black54),
-          hintText: hint,
-          hintStyle: TextStyle(color: isDark ? Colors.white54 : Colors.black45),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 16),
-        ),
-      ),
-    );
-  }
-
-  Widget _passwordField(IconData icon, String hint, TextEditingController controller, bool isDark, bool show,
-      String? Function(String?)? validator,
-      {VoidCallback? onToggle}) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color: Colors.white.withValues(alpha: isDark ? 0.08 : 0.3),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
-      ),
-      child: TextFormField(
-        controller: controller,
-        obscureText: !show,
-        validator: validator,
-        style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: isDark ? Colors.white70 : Colors.black54),
-          suffixIcon: IconButton(
-            icon: Icon(show ? Icons.visibility : Icons.visibility_off,
-                color: isDark ? Colors.white70 : Colors.black54),
-            onPressed: onToggle,
-          ),
-          hintText: hint,
-          hintStyle: TextStyle(color: isDark ? Colors.white54 : Colors.black45),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 16),
-        ),
       ),
     );
   }
