@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/api_urls.dart';
+import 'qa_login_panel.dart';
 import 'main_home_tabs.dart';
 import 'google_web_login_stub.dart'
     if (dart.library.js_interop) 'google_web_login.dart';
@@ -48,6 +50,13 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   Future<void> _googleSignIn(BuildContext context) async {
     final success = await context.read<AuthProvider>().loginWithGoogle(context);
     if (success && context.mounted) await _completeLogin(context);
+  }
+
+  Future<bool> _qaSignIn(String mobile, String password) async {
+    if (!kIsWeb || !ApiUrls.qaLoginEnabled) return false;
+    final success = await context.read<AuthProvider>().login(context, mobile, password);
+    if (success && mounted) await _completeLogin(context);
+    return success;
   }
 
   @override
@@ -191,7 +200,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                   child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
                 )),
               ],
-              if (kIsWeb)
+              if (kIsWeb && ApiUrls.qaLoginEnabled)
+                QaLoginPanel(onLogin: _qaSignIn),
+              if (kIsWeb && !ApiUrls.qaLoginEnabled)
                 GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
               if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)
                 Text(isHindi ? 'Google लॉगिन Android और वेब पर उपलब्ध है।' : 'Google sign-in is available on Android and web.'),

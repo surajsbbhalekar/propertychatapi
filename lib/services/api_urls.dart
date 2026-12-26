@@ -31,6 +31,12 @@ class ApiUrls {
   static bool allowsGoogleTransport(Uri uri) => isSecureHttps(uri) ||
       (allowLocalGoogleHttp && isLocalDebugHttp(uri));
 
+  // Explicit local debug opt-in. Never surface QA login in release/profile
+  // or when pointing a development build at a remote production API.
+  static bool get qaLoginEnabled => kDebugMode &&
+      const bool.fromEnvironment('SPOT365_QA_LOGIN', defaultValue: false) &&
+      isLocalDebugHttp(Uri.parse(baseUrl));
+
   static void validateReleaseConfiguration() {
     if (!kReleaseMode) return;
     for (final value in [baseUrl, domainbaseUrl]) {
