@@ -49,6 +49,38 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // The web SDK delivers the Google ID token through authenticationEvents.
+  Future<bool> loginWithGoogleWebToken(BuildContext context, String idToken) async {
+    if (_loading || idToken.isEmpty) return false;
+    _loading = true;
+    notifyListeners();
+    try {
+      final response = await AuthApi.googleLogin(idToken, web: true);
+      final token = response['token'];
+      if (response['status'] == true && token is String && token.isNotEmpty) {
+        await Authtokenuser.setToken(token);
+        _token = token;
+        return true;
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(response['message']?.toString() ?? 'Google sign-in failed.'),
+        ));
+      }
+      return false;
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Google sign-in is unavailable. Check the API connection and try again.'),
+        ));
+      }
+      return false;
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> login(BuildContext context, String email, String password) async {
     _loading = true;
     notifyListeners();

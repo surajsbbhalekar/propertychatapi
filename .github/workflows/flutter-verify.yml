@@ -39,6 +39,9 @@ jobs:
       - name: Run all Flutter tests
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: flutter test
+      - name: Compile Flutter Web
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: flutter build web --release --dart-define=API_BASE_URL=https://api.example.com/api --dart-define=APP_BASE_URL=https://api.example.com
       - name: Build Android debug APK
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:

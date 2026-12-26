@@ -57,6 +57,7 @@ class ApiUrls {
   static const String login = '$baseUrl/login';
   static const String googleMobileConfig = '$baseUrl/auth/google/mobile-config';
   static const String googleMobileLogin = '$baseUrl/auth/google/mobile';
+  static const String googleWebLogin = '$baseUrl/auth/google/web-id-token';
   static const String register = '$baseUrl/register';
   static const String logout = '$baseUrl/logout';
   static const String forgotPassword = '$baseUrl/forgot-password';
