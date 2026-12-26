@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../providers/group_provider.dart';
+import '../providers/chat_provider.dart';
 import '../services/api_urls.dart';
 import '../services/auth_api.dart';
 import '../services/property_service.dart';
@@ -243,7 +244,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     try {
       final conversation=await ChatService().createConversation(widget.token,int.parse(property['id'].toString()));
       if(!mounted)return;
-      await Navigator.push(context,MaterialPageRoute(builder:(_)=>EnquiryChatbox(conversationId:conversation.id,propertyId:int.parse(property['id'].toString()),receiverId:int.parse(property['user_id'].toString()),myId:myId!,userName:property['owner']?['name']?.toString()??'Property owner',token:widget.token,propertyTitle:property['title']?.toString())));
+      await Navigator.push(context,MaterialPageRoute(builder:(_)=>ChangeNotifierProvider(create:(_)=>ChatProvider(),child:EnquiryChatbox(conversationId:conversation.id,propertyId:int.parse(property['id'].toString()),receiverId:int.parse(property['user_id'].toString()),myId:myId!,userName:property['owner']?['name']?.toString()??'Property owner',token:widget.token,propertyTitle:property['title']?.toString()))));
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open private inquiry. Try again.')));}
   }
   Future<void> _delete(Map<String,dynamic> property) async {

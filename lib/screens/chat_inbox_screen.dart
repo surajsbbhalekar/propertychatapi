@@ -13,6 +13,8 @@ import '../services/auth_api.dart';
 import '../services/chat_service.dart';
 import 'announcements_screen.dart';
 import 'enquiry_chatbox.dart';
+import 'property_list_screen.dart';
+import '../providers/group_provider.dart';
 
 class ChatInboxScreen extends StatefulWidget {
   const ChatInboxScreen({super.key});
@@ -29,7 +31,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
   bool _busy = false;
   StreamSubscription<int>? _push;
   Timer? _refreshTimer;
-  bool _unreadOnly = false;
+  String _filter = 'All';
   String? _error;
 
   @override
@@ -108,8 +110,11 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final q = _search.text.trim().toLowerCase();
-    final visible = _rows.where((r) => (!_unreadOnly || r.unreadCount > 0) &&
+    final visible = _rows.where((r) => (_filter != 'Unread' || r.unreadCount > 0) &&
       ('${r.counterpartName} ${r.propertyTitle} ${r.lastMessagePreview ?? ''}').toLowerCase().contains(q)).toList();
+    final groups = context.watch<GroupProvider>().groups.where((g) => (g['name']?.toString() ?? '').toLowerCase().contains(q)).toList();
+    final showGroups = _filter == 'All' || _filter == 'Groups';
+    final showPrivate = _filter != 'Groups';
     return Scaffold(
       appBar: AppBar(title: Row(children: [Icon(Icons.home_work_outlined, color: scheme.primary, size: 28), const SizedBox(width: 8), Text('Spot365', style: TextStyle(fontWeight: FontWeight.w800, color: scheme.onSurface))]),
         actions: [
@@ -121,14 +126,10 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
         ]),
       body: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4), child: Align(alignment: Alignment.centerLeft,
-          child: Text('Chats', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.8)))),
+          child: Text('Messages', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.8)))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: TextField(controller: _search,
           onChanged: (_) => setState(() {}), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search conversations', filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)))),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
-          ChoiceChip(label: const Text('All'), selected: !_unreadOnly, onSelected: (_) => setState(() => _unreadOnly = false)),
-          const SizedBox(width: 8),
-          ChoiceChip(label: const Text('Unread'), selected: _unreadOnly, onSelected: (_) => setState(() => _unreadOnly = true)),
-        ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Wrap(spacing:8, children: ['All','Groups','Private','Unread'].map((label)=>ChoiceChip(label:Text(label),selected:_filter==label,onSelected:(_)=>setState(()=>_filter=label))).toList())),
         Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 8), child: Card(elevation: 0, margin: EdgeInsets.zero, color: scheme.surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: scheme.outlineVariant)), child: ListTile(leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.campaign_outlined, color: scheme.onPrimaryContainer)),
           title: const Text('Nearby requirements', style: TextStyle(fontWeight: FontWeight.w700)), subtitle: const Text('Property announcements by city'),
           trailing: const Icon(Icons.chevron_right), onTap: _token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: _token!)))))),
@@ -136,9 +137,10 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
         if (_error != null) ListTile(title: Text(_error!), trailing: TextButton(onPressed: _load, child: const Text('Retry'))),
         if (_busy) const LinearProgressIndicator(),
         Expanded(child: RefreshIndicator(onRefresh: _load, child: ListView(children: [
-          if (visible.isEmpty && !_busy && _error == null)
+          if ((!showPrivate || visible.isEmpty) && (!showGroups || groups.isEmpty) && !_busy && _error == null)
             const Padding(padding: EdgeInsets.all(24), child: Text('No conversations yet. Open a property from Groups to start a conversation.')),
-          for (final row in visible) Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: ListTile(
+          if(showGroups) for(final group in groups) Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:3),child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:4),leading:CircleAvatar(radius:24,backgroundColor:scheme.primaryContainer,child:Icon(Icons.groups_outlined,color:scheme.onPrimaryContainer)),title:Text(group['name']?.toString()??'Group',style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text('${group['members_count']??0} members'),trailing:const Icon(Icons.chevron_right),onTap:_token==null?null:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PropertyListScreen(group:group,token:_token!))))),
+          if(showPrivate) for (final row in visible) Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
             tileColor: row.unreadCount > 0 ? scheme.primaryContainer.withValues(alpha: .42) : scheme.surface,
             leading: CircleAvatar(radius: 24, backgroundColor: scheme.primaryContainer, child: Text(row.counterpartName.isEmpty ? '?' : row.counterpartName.substring(0, 1).toUpperCase(), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
@@ -148,7 +150,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
               if (row.lastMessageAt != null) Text(TimeOfDay.fromDateTime(row.lastMessageAt!.toLocal()).format(context), style: Theme.of(context).textTheme.labelSmall),
               if (row.unreadCount > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Badge(backgroundColor: scheme.primary, textColor: scheme.onPrimary, label: Text('${row.unreadCount}'))),
             ]), onTap: () => _open(row))),
-          if (_cursor != null) TextButton(onPressed: _busy ? null : () => _load(more: true), child: const Text('Load more')),
+          if (showPrivate && _cursor != null) TextButton(onPressed: _busy ? null : () => _load(more: true), child: const Text('Load more')),
         ]))),
       ]),
     );

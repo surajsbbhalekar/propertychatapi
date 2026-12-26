@@ -60,6 +60,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
   @override Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= 850;
     return Scaffold(
       backgroundColor: dark ? const Color(0xff111e19) : const Color(0xfff0f5f1),
       appBar: AppBar(
@@ -73,7 +74,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
           ])),
         ])), backgroundColor: scheme.surface,
       ),
-      body: SafeArea(top: false, child: Column(children: [
+      body: SafeArea(top: false, child: Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:Column(children: [
         if (error != null) ListTile(title: Text(error!), trailing: TextButton(onPressed: _open, child: const Text('Retry'))),
         if (!ready && error == null) const LinearProgressIndicator(),
         Expanded(child: Consumer<ChatProvider>(builder: (_, provider, __) => ListView.builder(
@@ -87,7 +88,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
             final message = provider.messages[provider.messages.length - 1 - index];
             final bubble = message.isMine ? (dark ? const Color(0xff265640) : const Color(0xffd9f4e5)) : scheme.surface;
             return Align(alignment: message.isMine ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82), margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: bubble, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(message.isMine ? 16 : 4), bottomRight: Radius.circular(message.isMine ? 4 : 16))),
+              child: Container(constraints: BoxConstraints(maxWidth: wide ? 480 : MediaQuery.sizeOf(context).width * .82), margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: bubble, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(message.isMine ? 16 : 4), bottomRight: Radius.circular(message.isMine ? 4 : 16))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(message.message, style: TextStyle(color: scheme.onSurface, fontSize: 15, height: 1.35)),
                   if (message.createdAt != null) Row(mainAxisSize:MainAxisSize.min,children:[Text(TimeOfDay.fromDateTime(message.createdAt!.toLocal()).format(context),style:Theme.of(context).textTheme.labelSmall),if(message.isMine&&message.state=='sent') Padding(padding:const EdgeInsets.only(left:4),child:Icon(message.deliveredAt!=null||message.readAt!=null?Icons.done_all:Icons.done,size:15,color:message.readAt!=null?const Color(0xff08785b):scheme.onSurfaceVariant))]),
@@ -99,7 +100,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
         Container(color: scheme.surface, padding: const EdgeInsets.all(8), child: Row(children: [
           Expanded(child: TextField(controller: input, onChanged: chat.textChanged, enabled: ready, maxLength: 4000, decoration: InputDecoration(hintText: 'Type a message…', counterText: '', filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
           const SizedBox(width: 6),
-          IconButton.filled(tooltip: 'Send message', onPressed: !ready ? null : () async {
+          IconButton.filled(tooltip: 'Send message', style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white), onPressed: !ready ? null : () async {
             final text = input.text.trim();
             if (text.isEmpty) return;
             input.clear();
@@ -107,7 +108,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
             await chat.send(text, widget.myId, '');
           }, icon: const Icon(Icons.send_rounded)),
         ])),
-      ])),
+      ])), if(wide)...[VerticalDivider(width:1,color:scheme.outlineVariant),SizedBox(width:310,child:ColoredBox(color:scheme.surface,child:ListView(padding:const EdgeInsets.all(16),children:[Row(children:[Icon(Icons.apartment,color:scheme.primary),const SizedBox(width:8),Text('Property',style:Theme.of(context).textTheme.titleLarge)]),const SizedBox(height:16),SpotPropertyCard(property:_property,fallbackTitle:widget.propertyTitle),if(_property!=null)...[for(final entry in {'Floor':'floor_number','Total floors':'total_floors','Furnishing':'furnishing','Kitchens':'kitchens','Balconies':'balconies','Description':'description'}.entries) if(_property![entry.value]!=null && _property![entry.value].toString().isNotEmpty) ListTile(contentPadding:EdgeInsets.zero,title:Text(entry.key,style:Theme.of(context).textTheme.labelMedium),subtitle:Text(_property![entry.value].toString().replaceAll('_',' '))),]])))],])),
     );
   }
 }
@@ -221,6 +222,8 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
               ),
             const SizedBox(height: 9),
           ],
+          if(images.isEmpty) Container(height:100,width:double.infinity,decoration:BoxDecoration(color:scheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[const Icon(Icons.apartment_outlined,size:32),Text((property?['image_moderation'] is List && (property!['image_moderation'] as List).any((r)=>r is Map && ['pending','processing','manual_review'].contains(r['status'])))?'Photos under review':'No photos available',style:Theme.of(context).textTheme.labelSmall)])),
+          const SizedBox(height:6),
           Text(title, style: TextStyle(color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w700)),
           if (price != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(amount, style: TextStyle(color: scheme.primary, fontSize: 18, fontWeight: FontWeight.w800))),
           if (location.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children:[const Icon(Icons.location_on_outlined,size:16),const SizedBox(width:4),Expanded(child:Text(location,style:TextStyle(color:scheme.onSurfaceVariant)))])),
