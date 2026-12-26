@@ -7,6 +7,8 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/theme_provider.dart';
 import 'main_home_tabs.dart';
+import 'google_web_login_stub.dart'
+    if (dart.library.js_interop) 'google_web_login.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -189,8 +191,10 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                   child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
                 )),
               ],
-              if (kIsWeb || defaultTargetPlatform != TargetPlatform.android)
-                Text(isHindi ? 'Google लॉगिन Android ऐप पर उपलब्ध है।' : 'Google sign-in is available on the Android app.'),
+              if (kIsWeb)
+                GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
+              if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)
+                Text(isHindi ? 'Google लॉगिन Android और वेब पर उपलब्ध है।' : 'Google sign-in is available on Android and web.'),
             ],
           ),
       ),
