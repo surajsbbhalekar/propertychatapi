@@ -81,7 +81,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
           reverse: true,
           itemBuilder: (_, index) {
             if (index == provider.messages.length + 1) {
-              return _ChatPropertyCard(property: _property, fallbackTitle: widget.propertyTitle);
+              return SpotPropertyCard(property: _property, fallbackTitle: widget.propertyTitle);
             }
             if (index == provider.messages.length) return provider.olderCursor == null ? const SizedBox.shrink() : Center(child: TextButton(onPressed: () async { try { await provider.loadOlder(); } catch (_) {} }, child: const Text('Load older messages')));
             final message = provider.messages[provider.messages.length - 1 - index];
@@ -90,7 +90,7 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
               child: Container(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82), margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: bubble, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(message.isMine ? 16 : 4), bottomRight: Radius.circular(message.isMine ? 4 : 16))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(message.message, style: TextStyle(color: scheme.onSurface, fontSize: 15, height: 1.35)),
-                  if (message.createdAt != null) Text(TimeOfDay.fromDateTime(message.createdAt!.toLocal()).format(context), style: Theme.of(context).textTheme.labelSmall),
+                  if (message.createdAt != null) Row(mainAxisSize:MainAxisSize.min,children:[Text(TimeOfDay.fromDateTime(message.createdAt!.toLocal()).format(context),style:Theme.of(context).textTheme.labelSmall),if(message.isMine&&message.state=='sent') Padding(padding:const EdgeInsets.only(left:4),child:Icon(message.deliveredAt!=null||message.readAt!=null?Icons.done_all:Icons.done,size:15,color:message.readAt!=null?const Color(0xff08785b):scheme.onSurfaceVariant))]),
                   if (message.state == 'failed') TextButton(onPressed: () => provider.retry(message), child: const Text('Retry')),
                   if (message.state == 'sending') const Text('Sending…', style: TextStyle(fontSize: 11)),
                 ])));
@@ -113,14 +113,14 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
 }
 
 
-class _ChatPropertyCard extends StatefulWidget {
+class SpotPropertyCard extends StatefulWidget {
   final Map<String, dynamic>? property;
   final String? fallbackTitle;
-  const _ChatPropertyCard({this.property, this.fallbackTitle});
-  @override State<_ChatPropertyCard> createState() => _ChatPropertyCardState();
+  const SpotPropertyCard({super.key, this.property, this.fallbackTitle});
+  @override State<SpotPropertyCard> createState() => SpotPropertyCardState();
 }
 
-class _ChatPropertyCardState extends State<_ChatPropertyCard> {
+class SpotPropertyCardState extends State<SpotPropertyCard> {
   final _pages = PageController();
   int _index = 0;
 
@@ -155,9 +155,21 @@ class _ChatPropertyCardState extends State<_ChatPropertyCard> {
     if (title.isEmpty) return const SizedBox.shrink();
     final images = _images();
     final index = images.isEmpty ? 0 : _index.clamp(0, images.length - 1).toInt();
-    final address = property?['address']?.toString() ?? '';
+    final address = [property?['locality']?['name'], property?['city']?['name'], property?['district']?['name']].whereType<String>().toSet().join(', ');
+    final location = address.isEmpty ? property?['address']?.toString() ?? '' : address;
     final price = property?['price'];
-    final type = property?['price_type']?.toString() ?? '';
+    String money(dynamic value) {
+      final n = double.tryParse(value?.toString() ?? '');
+      if(n == null) return '';
+      String compact(double v) => v.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+      if(n >= 10000000) return '₹${compact(n/10000000)} Cr';
+      if(n >= 100000) return '₹${compact(n/100000)} Lac';
+      return '₹${n.toStringAsFixed(0)}';
+    }
+    final type = property?['price_type'] == 'Monthly' ? ' / month' : '';
+    final high = double.tryParse(property?['price_max']?.toString() ?? '');
+    final low = double.tryParse(price?.toString() ?? '');
+    final amount = '${money(price)}${high != null && low != null && high > low ? ' – ${money(high)}' : ''}$type';
     final latitude = double.tryParse(property?['latitude']?.toString() ?? '');
     final longitude = double.tryParse(property?['longitude']?.toString() ?? '');
     final hasLocation = latitude != null && longitude != null && latitude.isFinite && longitude.isFinite && latitude.abs() <= 90 && longitude.abs() <= 180;
@@ -168,6 +180,8 @@ class _ChatPropertyCardState extends State<_ChatPropertyCard> {
           if (images.isNotEmpty) ...[
             ClipRRect(borderRadius: BorderRadius.circular(11), child: AspectRatio(aspectRatio: 16 / 9, child: Stack(fit: StackFit.expand, children: [
               PageView.builder(controller: _pages, itemCount: images.length, onPageChanged: (value) => setState(() => _index = value), itemBuilder: (_, i) => Image.network(images[i], fit: BoxFit.cover, errorBuilder: (_, __, ___) => ColoredBox(color: scheme.surfaceContainerHighest, child: const Center(child: Icon(Icons.home_outlined, size: 38))))),
+              if (images.length > 1) Positioned(left: 4, top: 0, bottom: 0, child: Center(child: IconButton.filledTonal(onPressed:()=>_pages.animateToPage((index-1+images.length)%images.length,duration:const Duration(milliseconds:220),curve:Curves.easeOut),icon:const Icon(Icons.chevron_left)))),
+              if (images.length > 1) Positioned(right: 4, top: 0, bottom: 0, child: Center(child: IconButton.filledTonal(onPressed:()=>_pages.animateToPage((index+1)%images.length,duration:const Duration(milliseconds:220),curve:Curves.easeOut),icon:const Icon(Icons.chevron_right)))),
               if (images.length > 1) Positioned(top: 8, right: 8, child: DecoratedBox(decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), child: Text('${index + 1} / ${images.length}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12))))),
             ]))),
             if (images.length > 1)
@@ -208,8 +222,9 @@ class _ChatPropertyCardState extends State<_ChatPropertyCard> {
             const SizedBox(height: 9),
           ],
           Text(title, style: TextStyle(color: scheme.onSurface, fontSize: 17, fontWeight: FontWeight.w700)),
-          if (price != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('₹$price $type'.trim(), style: TextStyle(color: scheme.primary, fontSize: 18, fontWeight: FontWeight.w800))),
-          if (address.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(address, style: TextStyle(color: scheme.onSurfaceVariant))),
+          if (price != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(amount, style: TextStyle(color: scheme.primary, fontSize: 18, fontWeight: FontWeight.w800))),
+          if (location.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Row(children:[const Icon(Icons.location_on_outlined,size:16),const SizedBox(width:4),Expanded(child:Text(location,style:TextStyle(color:scheme.onSurfaceVariant)))])),
+          if(property != null) Wrap(spacing:12,runSpacing:5,children:[if(property['bedrooms']!=null) Text("${property['bedrooms']} BHK"),if(property['area']!=null)Text("${property['area']} ${property['area_type']??'Sq.Ft'}"),if(property['bathrooms']!=null)Text("${property['bathrooms']} baths"),if(property['possession']!=null)Text(property['possession'].toString().replaceAll('_',' ')),if(property['rera_status']!=null)Text('RERA: ${property['rera_status'].toString().replaceAll('_',' ')}')]),
           if (hasLocation) Padding(padding: const EdgeInsets.only(top: 8), child: TextButton.icon(onPressed: () async {
             final uri = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': '$latitude,$longitude'});
             try {
