@@ -183,6 +183,26 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
     return images.toList();
   }
 
+  Map<String,String> _previews() {
+    final originals=widget.property?['property_images'];
+    final previews=widget.property?['property_card_images'];
+    final result=<String,String>{};
+    if(originals is List&&previews is List){
+      for(var i=0;i<originals.length&&i<previews.length;i++){
+        final raw=originals[i], original=_safeImage(raw is Map?raw['url']:raw);
+        final preview=_safeImage(previews[i]);
+        if(original!=null&&preview!=null)result[original]=preview;
+      }
+    }
+    return result;
+  }
+
+  Widget _cardPhoto(String original, Map<String,String> previews, Widget fallback) {
+    final preview=previews[original]??original;
+    return Image.network(preview,fit:BoxFit.cover,errorBuilder:(_,__,___)=>
+      preview==original?fallback:Image.network(original,fit:BoxFit.cover,errorBuilder:(_,__,___)=>fallback));
+  }
+
   @override void dispose() { _pages.dispose(); super.dispose(); }
 
   @override Widget build(BuildContext context) {
@@ -191,6 +211,7 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
     final title = property?['title']?.toString() ?? widget.fallbackTitle ?? '';
     if (title.isEmpty) return const SizedBox.shrink();
     final images = _images();
+    final previews = _previews();
     final index = images.isEmpty ? 0 : _index.clamp(0, images.length - 1).toInt();
     final address = [property?['locality']?['name'], property?['city']?['name'], property?['district']?['name']].whereType<String>().toSet().join(', ');
     final location = address.isEmpty ? (property?['address']?.toString() ?? '') : address;
@@ -216,7 +237,7 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
         padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (images.isNotEmpty) ...[
             ClipRRect(borderRadius: BorderRadius.circular(11), child: AspectRatio(aspectRatio: 16 / 9, child: Stack(fit: StackFit.expand, children: [
-              PageView.builder(controller: _pages, itemCount: images.length, onPageChanged: (value) => setState(() => _index = value), itemBuilder: (_, i) => Image.network(images[i], fit: BoxFit.cover, errorBuilder: (_, __, ___) => ColoredBox(color: scheme.surfaceContainerHighest, child: const Center(child: Icon(Icons.home_outlined, size: 38))))),
+              PageView.builder(controller: _pages, itemCount: images.length, onPageChanged: (value) => setState(() => _index = value), itemBuilder: (_, i) => _cardPhoto(images[i],previews,ColoredBox(color: scheme.surfaceContainerHighest, child: const Center(child: Icon(Icons.home_outlined, size: 38))))),
               if (images.length > 1) Positioned(left: 4, top: 0, bottom: 0, child: Center(child: IconButton.filledTonal(onPressed:()=>_pages.animateToPage((index-1+images.length)%images.length,duration:const Duration(milliseconds:220),curve:Curves.easeOut),icon:const Icon(Icons.chevron_left)))),
               if (images.length > 1) Positioned(right: 4, top: 0, bottom: 0, child: Center(child: IconButton.filledTonal(onPressed:()=>_pages.animateToPage((index+1)%images.length,duration:const Duration(milliseconds:220),curve:Curves.easeOut),icon:const Icon(Icons.chevron_right)))),
               if (images.length > 1) Positioned(top: 8, right: 8, child: DecoratedBox(decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), child: Text('${index + 1} / ${images.length}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12))))),
@@ -248,7 +269,7 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(5),
-                            child: Image.network(images[i], fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.home_outlined)),
+                            child: _cardPhoto(images[i],previews,const Icon(Icons.home_outlined)),
                           ),
                         ),
                       ),

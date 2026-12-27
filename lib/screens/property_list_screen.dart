@@ -19,11 +19,21 @@ import 'property_inquiry_list_screen.dart';
 import 'group_join_requests.dart';
 import '../model/group_membership.dart';
 
+typedef GroupTimelineLoader = Future<Map<String,dynamic>> Function(int groupId, String token, String? cursor);
+
+class _GroupRequestError implements Exception {
+  const _GroupRequestError(this.status, this.message);
+  final int status;
+  final String message;
+  @override String toString()=>message;
+}
+
 class PropertyListScreen extends StatefulWidget {
   final dynamic group;
   final String token;
+  final GroupTimelineLoader? timelineLoader;
 
-  const PropertyListScreen({super.key, required this.group, required this.token});
+  const PropertyListScreen({super.key, required this.group, required this.token, this.timelineLoader});
 
   @override
   State<PropertyListScreen> createState() => _PropertyListScreenState();
@@ -51,7 +61,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     super.initState();
     _verifyMembership();
     _timer = Timer.periodic(const Duration(seconds: 8), (_) { if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      if (isMember) { _refresh(); }
+      if (isMember && !isCheckingMembership) { _refresh(); }
     } });
   }
 
@@ -59,6 +69,29 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     if (!mounted) return;
     setState(() { isCheckingMembership = true; membershipError = null; });
     try {
+      // The authorized timeline response now includes viewer identity and role.
+      // Approved members need just one request; legacy servers and unjoined
+      // groups still use their authoritative membership endpoint.
+      Map<String,dynamic>? first;
+      try {
+        first=await _request('groups/$groupId/timeline');
+      } on _GroupRequestError catch (e) {
+        if(e.status!=403)rethrow;
+      }
+      if(!mounted)return;
+      final initial=first;
+      final viewer=initial?['viewer'];
+      final viewerId=viewer is Map?int.tryParse(viewer['id']?.toString()??''):null;
+      if(initial!=null&&viewer is Map&&viewerId!=null&&viewerId>0&&
+          viewer['membership_status']=='approved'&&viewer['is_owner'] is bool){
+        setState((){
+          myId=viewerId;isOwner=viewer['is_owner']==true;isMember=true;
+          membershipStatus='approved';isCheckingMembership=false;
+          _items..clear()..addAll((initial['data'] as List).whereType<Map<String,dynamic>>());
+          _cursor=initial['next_cursor']?.toString();_loaded=true;_error=null;
+        });
+        return;
+      }
       final user = await AuthApi.getAuthUser(widget.token).timeout(const Duration(seconds: 20));
       final membership = await PropertyService().getGroupMembership(widget.token, groupId);
       if (!mounted) return;
@@ -72,7 +105,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
         membershipStatus = owner ? 'approved' : membership.status;
         isCheckingMembership = false;
       });
-      if (isMember) await _refresh();
+      if (isMember) {
+        if(initial!=null){
+          setState((){_items..clear()..addAll((initial['data'] as List).whereType<Map<String,dynamic>>());
+            _cursor=initial['next_cursor']?.toString();_loaded=true;_error=null;});
+        }else{await _refresh();}
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -207,10 +245,11 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
 
   Map<String,String> get _headers => {'Authorization':'Bearer ${widget.token}','Accept':'application/json','Content-Type':'application/json'};
   Future<Map<String,dynamic>> _request(String path,{Map<String,dynamic>? data,String? cursor}) async {
+    if(data==null&&path=='groups/$groupId/timeline'&&widget.timelineLoader!=null){return widget.timelineLoader!(groupId,widget.token,cursor);}
     final url=Uri.parse('${ApiUrls.baseUrl}/$path').replace(queryParameters:cursor==null?null:{'cursor':cursor});
     final response=await (data==null?http.get(url,headers:_headers):http.post(url,headers:_headers,body:jsonEncode(data))).timeout(const Duration(seconds:20));
     final raw=jsonDecode(response.body) as Map<String,dynamic>;
-    if(response.statusCode>=300)throw Exception(raw['message']??'Request failed');
+    if(response.statusCode>=300)throw _GroupRequestError(response.statusCode,raw['message']?.toString()??'Request failed');
     return raw;
   }
   String _key(Map<String,dynamic> row)=>'${row['type']}:${row['id']}';
