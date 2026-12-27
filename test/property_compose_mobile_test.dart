@@ -12,6 +12,7 @@ void main() {
     expect(find.text('Villa'), findsOneWidget);
     expect(find.text('Plot'), findsOneWidget);
     expect(find.text('Commercial'), findsOneWidget);
+    await tester.ensureVisible(find.text('Apartment'));
     await tester.tap(find.text('Apartment'));
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();

@@ -407,13 +407,23 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   }
   Widget counter(String key,String label){
     final number=int.tryParse(field(key).text);
+    final theme=Theme.of(context);
     void change(int delta){setState(()=>field(key).text=((number??0)+delta).clamp(0,100).toString());}
-    return Container(padding:const EdgeInsets.symmetric(vertical:8,horizontal:12),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).colorScheme.outlineVariant),borderRadius:BorderRadius.circular(14)),child:Row(children:[
-      Expanded(child:Text(label,style:const TextStyle(fontWeight:FontWeight.w500))),
+    final controls=Row(mainAxisSize:MainAxisSize.min,children:[
       IconButton.outlined(onPressed:busy||number==null||number==0?null:()=>change(-1),icon:const Icon(Icons.remove,size:18),tooltip:'Decrease $label'),
-      SizedBox(width:50,child:TextFormField(controller:field(key),enabled:!busy,textAlign:TextAlign.center,keyboardType:TextInputType.number,inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(3)],decoration:const InputDecoration(hintText:'—',border:InputBorder.none,contentPadding:EdgeInsets.symmetric(vertical:8)),onChanged:(_)=>setState((){}),validator:(v){if(v==null||v.isEmpty)return null;final n=int.tryParse(v);return n==null||n>100?'0–100':null;})),
+      SizedBox(width:52,child:TextFormField(controller:field(key),enabled:!busy,textAlign:TextAlign.center,keyboardType:TextInputType.number,
+        inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(3)],
+        decoration:const InputDecoration(hintText:'—',border:InputBorder.none,contentPadding:EdgeInsets.symmetric(vertical:8)),
+        onChanged:(_)=>setState((){}),validator:(v){if(v==null||v.isEmpty)return null;final n=int.tryParse(v);return n==null||n>100?'0–100':null;})),
       IconButton.outlined(onPressed:busy||(number??0)>=100?null:()=>change(1),icon:const Icon(Icons.add,size:18),tooltip:'Increase $label'),
-    ]));
+    ]);
+    final caption=Text(label,style:theme.textTheme.bodyMedium?.copyWith(fontWeight:FontWeight.w700));
+    return Container(padding:const EdgeInsets.symmetric(vertical:12,horizontal:14),
+      decoration:BoxDecoration(border:Border.all(color:theme.colorScheme.outlineVariant),borderRadius:BorderRadius.circular(14)),
+      child:LayoutBuilder(builder:(context,box)=>box.maxWidth<240
+        ? Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[caption,const SizedBox(height:6),Align(alignment:Alignment.centerRight,child:controls)])
+        : Row(children:[Expanded(child:caption),controls])),
+    );
   }
   Widget budget(){
     final low=math.max(0.0,rupees('price')??0.0).toDouble();
