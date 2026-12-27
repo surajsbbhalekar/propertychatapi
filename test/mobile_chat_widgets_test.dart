@@ -86,7 +86,7 @@ void main() {
     expect(find.text('Spot365'), findsOneWidget);
     expect(find.text('New group'), findsOneWidget);
     expect(find.text('Discover groups'), findsOneWidget);
-    expect(find.text('Find your property community'), findsNothing);
+    expect(find.text('Browse groups to explore listings or open a private inquiry.'), findsNothing);
     await tester.tap(find.text('New group'));
     expect(created, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -56,15 +56,8 @@ class _AuthScreenState extends State<AuthScreen> {
         if (!wide) {
           return ColoredBox(color: scheme.surface, child: Center(child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Column(
-              mainAxisSize: MainAxisSize.min, children: [
-                Container(width: 80, height: 80, decoration: BoxDecoration(
-                  color: scheme.primaryContainer, borderRadius: BorderRadius.circular(24)),
-                  child: Icon(Icons.home_work_outlined, size: 42, color: scheme.onPrimaryContainer)),
-                const SizedBox(height: 12),
-                _login(context, auth, theme, hindi),
-              ],
-            )),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
+              child: _login(context, auth, theme, hindi)),
           )));
         }
         return Center(child: SingleChildScrollView(
