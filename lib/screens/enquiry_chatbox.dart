@@ -157,7 +157,7 @@ class SpotPropertyCardState extends State<SpotPropertyCard> {
     final images = _images();
     final index = images.isEmpty ? 0 : _index.clamp(0, images.length - 1).toInt();
     final address = [property?['locality']?['name'], property?['city']?['name'], property?['district']?['name']].whereType<String>().toSet().join(', ');
-    final location = address.isEmpty ? property?['address']?.toString() ?? '' : address;
+    final location = address.isEmpty ? (property?['address']?.toString() ?? '') : address;
     final price = property?['price'];
     String money(dynamic value) {
       final n = double.tryParse(value?.toString() ?? '');
