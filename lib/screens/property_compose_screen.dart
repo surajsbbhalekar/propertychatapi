@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../elements/property_map_picker.dart';
@@ -126,6 +126,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
       validator:(value) {
         final v=value?.trim()??'';
         if(v.isEmpty) return requiredField?'Required':null;
+        if(limit!=null&&v.length>limit)return 'Use at most $limit characters';
         if(number){final n = max != null || min != null ? int.tryParse(v) : double.tryParse(v); if(n==null||!n.isFinite||n< (min??0)||(max!=null&&n>max)) return 'Enter a valid number';}
         if(key=='pincode'&&!RegExp(r'^\d{6}$').hasMatch(v))return 'Enter a 6-digit PIN code';
         return null;
@@ -252,28 +253,33 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
       };
       final ids={'state_id':'states_id','district_id':'districts_id','city_id':'cities_or_talukas_id','locality_id':'localities_id'};
       for(final e in ids.entries){data[editing?e.value:e.key]=selections[e.key.replaceAll('_id','')]?['id'];}
+      dynamic saved;
       if(editing){
         data['manual_locality_name']=selections['locality']!=null ? null : field('manual_locality_name').text.trim();
         for(final k in data.keys.toList()){if(data[k]=='')data[k]=null;}
-        await request('properties/update/${widget.editing!['id']}',data:data);
+        saved=await request('properties/update/${widget.editing!['id']}',data:data);
       } else {
         data['spotthreesixtygroup_id']=widget.group['id'];
         if (selections['locality']==null) data['locality_name']=field('manual_locality_name').text.trim();
         data['is_mobile']='1';
-        await upload('property/add',data,photos);
+        saved=await upload('property/add',data,photos);
       }
       if(!mounted)return;
+      final message=saved is Map?saved['message']?.toString():null;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message??'Property saved.')));
       Navigator.pop(context,true);
     }catch(e){if(mounted)setState((){error=e.toString().replaceFirst('Exception: ','');if(e is _ListingError&&e.step!=null)step=e.step!;});}
     finally{if(mounted)setState(()=>busy=false);}
   }
-  Future<void> upload(String path,Map<String,dynamic> data,List<XFile> files) async {
+  Future<dynamic> upload(String path,Map<String,dynamic> data,List<XFile> files) async {
     final req=http.MultipartRequest('POST',Uri.parse('${ApiUrls.baseUrl}/$path'));
     req.headers.addAll({'Authorization':'Bearer ${widget.token}','Accept':'application/json'});
     data.forEach((k,v){if(v!=null&&v!='')req.fields[k]=v.toString();});
     for(final photo in files){req.files.add(http.MultipartFile.fromBytes('property_images[]',photoBytes[photo]??await photo.readAsBytes(),filename:photo.name));}
     final res=await http.Response.fromStream(await req.send().timeout(const Duration(seconds:60))).timeout(const Duration(seconds:60));
-    if(res.statusCode>=300) throw _ListingError(jsonDecode(res.body));
+    final payload=jsonDecode(res.body);
+    if(res.statusCode>=300) throw _ListingError(payload);
+    return payload;
   }
   void setSavedPhotos(Map p) {
     final raw = p['image_moderation'];
