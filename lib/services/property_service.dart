@@ -313,6 +313,27 @@ class PropertyService {
     }
   }
 
+  /// Search-only, cursor-paginated mobile directory. Never requests a total
+  /// count or downloads every group. The legacy method below remains intact.
+  static Future<Map<String, dynamic>> discoverGroups({
+    required String token,
+    required String query,
+    String? cursor,
+  }) async {
+    final uri = Uri.parse('${ApiUrls.baseUrl}/groups/discover').replace(
+      queryParameters: {'search': query, if (cursor != null) 'cursor': cursor},
+    );
+    final response = await http.get(uri, headers: {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    }).timeout(const Duration(seconds: 20));
+    final raw = jsonDecode(response.body);
+    if (response.statusCode != 200 || raw is! Map || raw['data'] is! List) {
+      throw Exception(raw is Map ? raw['message'] ?? 'Unable to search groups' : 'Unable to search groups');
+    }
+    return Map<String, dynamic>.from(raw);
+  }
+
   static Future<Map<String, dynamic>?> searchGroups({
     String? token,
     String? query,
@@ -356,6 +377,21 @@ class PropertyService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Authorized detail read. UI can distinguish an unavailable listing
+  /// from network/API failures without falling back to stale private data.
+  static Future<Map<String, dynamic>> fetchPropertyDetails(int id, String token) async {
+    final response = await http.get(Uri.parse('${ApiUrls.propertyDetails}/$id'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 20));
+    final raw = jsonDecode(response.body);
+    if (response.statusCode != 200 || raw is! Map || raw['data'] is! Map) {
+      throw Exception(response.statusCode == 403 || response.statusCode == 404
+          ? 'This property is no longer available to you.'
+          : raw is Map ? raw['message'] ?? 'Could not load property details' : 'Could not load property details');
+    }
+    return Map<String, dynamic>.from(raw['data'] as Map);
   }
 
   Future<Map<String, dynamic>?> getPropertyDetail(int id, String token) async {

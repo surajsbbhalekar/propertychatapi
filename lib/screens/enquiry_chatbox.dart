@@ -6,6 +6,7 @@ import '../services/chat_push_service.dart';
 import 'package:provider/provider.dart';
 import '../providers/chat_provider.dart';
 import '../services/property_service.dart';
+import 'property_detail_screen.dart';
 import '../services/api_urls.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -68,24 +69,9 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
   }
 
   void _showProperty() {
-    showModalBottomSheet<void>(
-      context: context, showDragHandle: true, isScrollControlled: true,
-      builder: (context) => SafeArea(child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .78),
-        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), children: [
-          Text('Property inquiry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          SpotPropertyCard(property: _property, fallbackTitle: widget.propertyTitle),
-          if (_property == null) const Padding(padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Property details are currently unavailable.')),
-          if (_property != null)
-            for (final entry in {'Floor':'floor_number', 'Total floors':'total_floors', 'Furnishing':'furnishing', 'Kitchens':'kitchens', 'Balconies':'balconies', 'Description':'description'}.entries)
-              if (_property![entry.value] != null && _property![entry.value].toString().isNotEmpty)
-                ListTile(contentPadding: EdgeInsets.zero, title: Text(entry.key),
-                  subtitle: Text(_property![entry.value].toString().replaceAll('_', ' '))),
-        ]),
-      )),
-    );
+    Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyDetailScreen(
+      propertyId: widget.propertyId, token: widget.token,
+    )));
   }
 
   Widget _propertyContext() {

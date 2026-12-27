@@ -14,6 +14,7 @@ import '../services/property_service.dart';
 import '../services/chat_service.dart';
 import 'enquiry_chatbox.dart';
 import 'property_compose_screen.dart';
+import 'property_detail_screen.dart';
 import 'property_inquiry_list_screen.dart';
 import 'group_join_requests.dart';
 import '../model/group_membership.dart';
@@ -253,6 +254,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     final result=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>PropertyComposeScreen(token:widget.token,group:Map<String,dynamic>.from(widget.group as Map),editing:property)));
     if(mounted&&result==true)await _refresh();
   }
+  Future<void> _viewProperty(Map<String,dynamic> property, {required bool mine}) async {
+    final id=int.tryParse(property['id'].toString());
+    if(id==null)return;
+    final inquiry=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>PropertyDetailScreen(
+      propertyId:id,token:widget.token,showInquiry:!mine&&myId!=null)));
+    if(mounted&&inquiry==true)await _inquiry(property);
+  }
   Future<void> _inquiry(Map<String,dynamic> property) async {
     if(myId==null)return;
     try {
@@ -302,6 +310,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
           return dated(Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:ConstrainedBox(constraints:BoxConstraints(maxWidth:min(430.0,MediaQuery.sizeOf(context).width*.92)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Padding(padding:const EdgeInsets.fromLTRB(6,10,6,4),child:Text(mine?'You':p['owner']?['name']?.toString()??'Property owner',style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600))),
             SpotPropertyCard(key:ValueKey(_key(row)),property:p),
+            Padding(padding:const EdgeInsets.only(bottom:6),child:SizedBox(width:double.infinity,child:OutlinedButton.icon(
+              onPressed:()=>_viewProperty(p,mine:mine),icon:const Icon(Icons.info_outline),label:const Text('View property details')))),
             Wrap(spacing:4,children:[
               if(mine)...[TextButton.icon(onPressed:()=>_compose(p),icon:const Icon(Icons.edit_outlined),label:const Text('Edit')),TextButton(onPressed:()=>_delete(p),child:const Text('Delete')),TextButton(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>PropertyInquiryListScreen(property:p,token:widget.token))),child:Text('Inquiries (${p['unique_inquiries_count']??0})'))]
               else ...[FilledButton.tonalIcon(onPressed:myId==null?null:()=>_inquiry(p),icon:const Icon(Icons.chat_outlined),label:const Text('Private inquiry')),IconButton(onPressed:()=>_save(p),icon:Icon(p['is_liked']==1||p['is_liked']==true?Icons.favorite:Icons.favorite_border),tooltip:'Wishlist')],

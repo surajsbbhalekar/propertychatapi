@@ -34,6 +34,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   final selections = <String, Map<String, dynamic>>{};
   final options = <String, String>{};
   List<dynamic> savedPhotos = [];
+  static const stepCount = 5;
   int step = 0;
   bool busy = false;
   String? error;
@@ -102,9 +103,9 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     });
   }
   Widget place(String label, String kind, String path, {String? createPath}) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: EdgeInsets.zero,
     child: OutlinedButton(
-      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
       onPressed: busy ? null : () => choosePlace(kind, path, createPath: createPath),
       child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -117,29 +118,74 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
       ]),
     ),
   );
-  Widget input(String key,String label,{bool requiredField=false,bool number=false,int? max,int? min,int lines=1,int? limit,String? hint}) => Padding(
-    padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:field(key), enabled:!busy, maxLines:lines,maxLength:limit, keyboardType:key=='pincode'?TextInputType.number:number?TextInputType.numberWithOptions(decimal:min==null&&max==null):TextInputType.text,
-      inputFormatters:key=='pincode'||(number&&(min!=null||max!=null))?[FilteringTextInputFormatter.digitsOnly]:null,
-      onChanged: (_) => setState(() {}),
-      decoration:InputDecoration(labelText:label,hintText:hint,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
-      validator:(value) {
-        final v=value?.trim()??'';
-        if(v.isEmpty) return requiredField?'Required':null;
-        if(limit!=null&&v.length>limit)return 'Use at most $limit characters';
-        if(number){final n = max != null || min != null ? int.tryParse(v) : double.tryParse(v); if(n==null||!n.isFinite||n< (min??0)||(max!=null&&n>max)) return 'Enter a valid number';}
-        if(key=='pincode'&&!RegExp(r'^\d{6}$').hasMatch(v))return 'Enter a 6-digit PIN code';
-        return null;
-      }));
-  Widget choice(String key,String label,Map<String,String> values,{bool optional=false}) => Padding(
-    padding:const EdgeInsets.only(bottom:14),child:DropdownButtonFormField<String>(
-      initialValue:values.containsKey(options[key])?options[key]:(optional?'':null),isExpanded:true,
-      decoration:InputDecoration(labelText:label,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
-      items:[if(optional) const DropdownMenuItem(value:'',child:Text('Not specified')), ...values.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value)))],
-      onChanged:busy?null:(value)=>setState(()=>options[key]=value??''),validator: (value)=>!optional&&(value==null||value.isEmpty)?'Select $label':null));
-  Widget chips(String key,String label,Map<String,String> values) => Padding(padding:const EdgeInsets.only(bottom:22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text(label,style:const TextStyle(fontWeight:FontWeight.w700)),const SizedBox(height:8),
-    Wrap(spacing:8,runSpacing:8,children:values.entries.map((e)=>ChoiceChip(label:Text(e.value),selected:options[key]==e.key,onSelected:busy?null:(_)=>setState(()=>options[key]=e.key))).toList())]));
-  Widget pair(Widget a,Widget b)=>Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:a),const SizedBox(width:12),Expanded(child:b)]);
+  Widget formLabel(String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 9),
+    child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+  );
+
+  InputDecoration fieldDecoration({String? hint}) {
+    final c=Theme.of(context).colorScheme;
+    return InputDecoration(
+      hintText:hint, filled:true, fillColor:c.surfaceContainerLowest,
+      contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:17),
+      border:OutlineInputBorder(borderRadius:BorderRadius.circular(14)),
+      enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide(color:c.outlineVariant)),
+      counterText:'',
+    );
+  }
+
+  Widget input(String key,String label,{bool requiredField=false,bool number=false,int? max,int? min,int lines=1,int? limit,String? hint}) =>
+    Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      formLabel(label),
+      Semantics(label:label,child:TextFormField(controller:field(key), enabled:!busy, maxLines:lines,maxLength:limit,
+        keyboardType:key=='pincode'?TextInputType.number:number?TextInputType.numberWithOptions(decimal:min==null&&max==null):TextInputType.text,
+        inputFormatters:key=='pincode'||(number&&(min!=null||max!=null))?[FilteringTextInputFormatter.digitsOnly]:null,
+        onChanged: (_) => setState(() {}),
+        decoration:fieldDecoration(hint:hint),
+        validator:(value) {
+          final v=value?.trim()??'';
+          if(v.isEmpty) return requiredField?'Required':null;
+          if(limit!=null&&v.length>limit)return 'Use at most $limit characters';
+          if(number){final n = max != null || min != null ? int.tryParse(v) : double.tryParse(v); if(n==null||!n.isFinite||n< (min??0)||(max!=null&&n>max)) return 'Enter a valid number';}
+          if(key=='pincode'&&!RegExp(r'^\d{6}$').hasMatch(v))return 'Enter a 6-digit PIN code';
+          return null;
+        })),
+    ]);
+
+  Widget choice(String key,String label,Map<String,String> values,{bool optional=false}) =>
+    Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      formLabel(label),
+      DropdownButtonFormField<String>(
+        initialValue:values.containsKey(options[key])?options[key]:(optional?'':null),isExpanded:true,
+        decoration:fieldDecoration(),
+        items:[if(optional) const DropdownMenuItem(value:'',child:Text('Not specified')), ...values.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value)))],
+        onChanged:busy?null:(value)=>setState(()=>options[key]=value??''),
+        validator: (value)=>!optional&&(value==null||value.isEmpty)?'Select $label':null),
+    ]);
+
+  Widget transactionChoices() {
+    final c=Theme.of(context).colorScheme;
+    const icons={'buy':Icons.home_outlined,'rent':Icons.key_outlined,'lease':Icons.event_note_outlined};
+    return Row(children:transactions.entries.map((e){
+      final selected=transaction==e.key;
+      return Expanded(child:Padding(padding:EdgeInsets.only(right:e.key=='lease'?0:8),child:Semantics(
+        selected:selected,button:true,child:InkWell(
+          onTap:busy?null:()=>setState(()=>options['transaction_type']=e.key),borderRadius:BorderRadius.circular(14),
+          child:Container(height:78,decoration:BoxDecoration(color:selected?c.primaryContainer:c.surfaceContainerLowest,
+            borderRadius:BorderRadius.circular(14),border:Border.all(color:selected?c.primary:c.outlineVariant,width:selected?1.5:1)),
+            child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+              Icon(icons[e.key],color:selected?c.onPrimaryContainer:c.onSurfaceVariant,size:24),
+              const SizedBox(height:8),Text(e.value,style:TextStyle(color:selected?c.onPrimaryContainer:c.onSurface,fontWeight:FontWeight.w700)),
+            ])),
+        ))));
+    }).toList());
+  }
+
+  // Narrow phones use full-width fields; tablets can show a balanced pair.
+  Widget pair(Widget a,Widget b)=>LayoutBuilder(builder:(context,box)=>box.maxWidth<440
+    ? Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[a,const SizedBox(height:18),b])
+    : Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:a),const SizedBox(width:16),Expanded(child:b)]));
+
   List<Map<String,dynamic>> rows(dynamic raw) {
     final list = raw is Map ? raw['data'] : raw;
     return list is List ? list.whereType<Map>().map((r) => Map<String,dynamic>.from(r)).toList() : [];
@@ -213,9 +259,13 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     if(step==0 && !propertyTypes.containsKey(options['property_type'])) return 'Select a property type.';
     if(step==1) {
       if(!['state','district','city'].every((key)=>selections[key]?['id']!=null)) return 'Select state, district and city / taluka.';
+    }
+    if(step==2) {
       final low=rupees('price'), high=rupees('price_max');
       if(low==null||low<0) return 'Enter a valid minimum price.';
       if(field('price_max').text.trim().isNotEmpty&&(high==null||high<low)) return 'Maximum price must be at least the minimum price.';
+    }
+    if(step==3) {
       final floor=int.tryParse(field('floor_number').text), total=int.tryParse(field('total_floors').text);
       if(building&&floor!=null&&total!=null&&floor>total)return 'Floor cannot exceed total floors.';
     }
@@ -226,10 +276,10 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     if(!(form.currentState?.validate()??false))return;
     final issue=validateStep();
     if(issue!=null){setState(()=>error=issue);return;}
-    if(step<2){
+    if(step<stepCount-1){
       setState((){
         error=null;step++;
-        if(step==2&&(field('title').text.isEmpty||field('title').text==autoTitle)){
+        if(step==stepCount-1&&(field('title').text.isEmpty||field('title').text==autoTitle)){
           final b=int.tryParse(field('bedrooms').text)??0;
           autoTitle='${residential&&b>0?'$b BHK ':''}${propertyTypes[options['property_type']]} in ${selections['city']?['name']}';
           field('title').text=autoTitle!;
@@ -334,21 +384,21 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   Widget section(String label, IconData icon, List<Widget> content, {String? subtitle}) {
     final c=Theme.of(context).colorScheme;
     return Card(
-      margin:const EdgeInsets.only(bottom:16),elevation:0,
-      color:c.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:c.outlineVariant)),
-      child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      margin:EdgeInsets.zero,elevation:0,
+      color:c.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:c.outlineVariant)),
+      child:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,spacing:16,children:[
         Row(children:[Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:c.primaryContainer,borderRadius:BorderRadius.circular(11)),child:Icon(icon,color:c.onPrimaryContainer,size:21)),
           const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),if(subtitle!=null)Text(subtitle,style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant))]))]),
-        const SizedBox(height:16),...content,
+        ...content,
       ])),
     );
   }
   Widget typeGrid(){
     final c=Theme.of(context).colorScheme;
-    return LayoutBuilder(builder:(context,box)=>Wrap(spacing:10,runSpacing:10,children:propertyTypes.entries.map((e){
+    return LayoutBuilder(builder:(context,box)=>Wrap(spacing:12,runSpacing:12,children:propertyTypes.entries.map((e){
       final selected=options['property_type']==e.key;
-      return SizedBox(width:(box.maxWidth-10)/2,child:InkWell(borderRadius:BorderRadius.circular(14),onTap:busy?null:()=>setState(()=>options['property_type']=e.key),
-        child:Container(height:100,padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:selected?c.primaryContainer:c.surface,borderRadius:BorderRadius.circular(14),border:Border.all(color:selected?c.primary:c.outlineVariant,width:selected?1.5:1)),
+      return SizedBox(width:(box.maxWidth-12)/2,child:InkWell(borderRadius:BorderRadius.circular(14),onTap:busy?null:()=>setState(()=>options['property_type']=e.key),
+        child:Container(height:108,padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:selected?c.primaryContainer:c.surface,borderRadius:BorderRadius.circular(14),border:Border.all(color:selected?c.primary:c.outlineVariant,width:selected?1.5:1)),
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Row(children:[Icon(propertyIcons[e.key],size:28,color:selected?c.onPrimaryContainer:c.onSurfaceVariant),const Spacer(),if(selected)Icon(Icons.check_circle,color:c.primary,size:20)]),
             const Spacer(),Text(e.value,style:TextStyle(fontWeight:FontWeight.w700,color:selected?c.onPrimaryContainer:c.onSurface)),
@@ -358,7 +408,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   Widget counter(String key,String label){
     final number=int.tryParse(field(key).text);
     void change(int delta){setState(()=>field(key).text=((number??0)+delta).clamp(0,100).toString());}
-    return Padding(padding:const EdgeInsets.only(bottom:8),child:Row(children:[
+    return Container(padding:const EdgeInsets.symmetric(vertical:8,horizontal:12),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).colorScheme.outlineVariant),borderRadius:BorderRadius.circular(14)),child:Row(children:[
       Expanded(child:Text(label,style:const TextStyle(fontWeight:FontWeight.w500))),
       IconButton.outlined(onPressed:busy||number==null||number==0?null:()=>change(-1),icon:const Icon(Icons.remove,size:18),tooltip:'Decrease $label'),
       SizedBox(width:50,child:TextFormField(controller:field(key),enabled:!busy,textAlign:TextAlign.center,keyboardType:TextInputType.number,inputFormatters:[FilteringTextInputFormatter.digitsOnly,LengthLimitingTextInputFormatter(3)],decoration:const InputDecoration(hintText:'—',border:InputBorder.none,contentPadding:EdgeInsets.symmetric(vertical:8)),onChanged:(_)=>setState((){}),validator:(v){if(v==null||v.isEmpty)return null;final n=int.tryParse(v);return n==null||n>100?'0–100':null;})),
@@ -375,12 +425,11 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     String from(double n)=>(n/multiplier).toStringAsFixed(9).replaceFirst(RegExp(r'\.?0+$'),'');
     return section('Asking price / budget',Icons.currency_rupee,[
       Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[const Text('Price unit'),SegmentedButton<String>(segments:const [ButtonSegment(value:'lakh',label:Text('₹ Lakh')),ButtonSegment(value:'crore',label:Text('₹ Cr'))],selected:{unit},showSelectedIcon:false,onSelectionChanged:busy?null:(v){setState((){final old=multiplier;unit=v.first;for(final k in ['price','price_max']){final n=double.tryParse(field(k).text);if(n!=null&&n.isFinite)field(k).text=(n*old/multiplier).toString();}});})]),
-      const SizedBox(height:16),
       pair(input('price','Minimum price *',number:true,requiredField:true,hint:unit=='lakh'?'45':'0.45'),input('price_max','Maximum price',number:true,hint:unit=='lakh'?'60':'0.60')),
       RangeSlider(values:RangeValues(start,end),max:cap,labels:RangeLabels(label(start),label(end)),onChanged:busy?null:(v)=>setState((){field('price').text=from(v.start).isEmpty?'0':from(v.start);field('price_max').text=from(v.end).isEmpty?'0':from(v.end);})),
       Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(label(start)),Text(high==null?'Fixed price / no max':label(end))]),
-      const SizedBox(height:8),Text('Leave maximum blank for a fixed asking price.',style:Theme.of(context).textTheme.bodySmall),
-      if(transaction=='lease')... [const SizedBox(height:14),choice('price_type','Lease payment basis',{'Monthly':'Monthly','Total':'Total amount'})],
+      Text('Leave maximum blank for a fixed asking price.',style:Theme.of(context).textTheme.bodySmall),
+      if(transaction=='lease')... [choice('price_type','Lease payment basis',{'Monthly':'Monthly','Total':'Total amount'})],
     ]);
   }
   Widget savedImage(dynamic value){
@@ -412,7 +461,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   }
   List<Widget> page(){
     if(step==0) { return [
-      section('Transaction type *',Icons.swap_horiz,[chips('transaction_type','Select intent',transactions)]),
+      section('Transaction type *',Icons.swap_horiz,[transactionChoices()]),
       section('Property type *',Icons.home_work_outlined,[typeGrid()]),
     ]; }
     if(step==1) { return [
@@ -423,7 +472,6 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
           OutlinedButton.icon(onPressed:busy?null:mapPick,icon:const Icon(Icons.pin_drop_outlined),label:Text(pin==null?'Select on map':'Change pin')),
         ])),
         if(locationNotice!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text(locationNotice!,style:Theme.of(context).textTheme.bodySmall)),
-        const SizedBox(height:12),
         place('State *','state','states'),
         if(selections['state']!=null)place('District *','district','states/${selections['state']!['id']}/districts',createPath:'states/${selections['state']!['id']}/districts'),
         if(selections['district']!=null)place('City / Taluka *','city','locations/districts/${selections['district']!['id']}/cities',createPath:'districts/${selections['district']!['id']}/cities'),
@@ -433,11 +481,13 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
         ],
         input('address','Full address',limit:255,hint:'Building, street and landmark'),input('pincode','PIN code',limit:6,hint:'440001'),
       ],subtitle:'Map pin and editable address'),
-      budget(),
+    ]; }
+    if(step==2) { return [budget()]; }
+    if(step==3) { return [
       section('Property specifications',Icons.straighten,[
         if(residential)...[
           const Text('Configuration (BHK)',style:TextStyle(fontWeight:FontWeight.w600)),
-          Wrap(spacing:8,children:[1,2,3,4].map((n)=>ChoiceChip(label:Text(n==4?'4+':'$n'),selected:n==4?(int.tryParse(field('bedrooms').text)??0)>=4:field('bedrooms').text=='$n',onSelected:busy?null:(_)=>setState(()=>field('bedrooms').text=n==4?math.max(4,int.tryParse(field('bedrooms').text)??4).toString():'$n'))).toList()),
+          Wrap(spacing:10,runSpacing:8,children:[1,2,3,4].map((n)=>ChoiceChip(label:Text(n==4?'4+':'$n'),selected:n==4?(int.tryParse(field('bedrooms').text)??0)>=4:field('bedrooms').text=='$n',onSelected:busy?null:(_)=>setState(()=>field('bedrooms').text=n==4?math.max(4,int.tryParse(field('bedrooms').text)??4).toString():'$n'))).toList()),
           counter('bedrooms','Bedrooms'),
         ],
         if(building)...[counter('bathrooms','Bathrooms'),counter('kitchens','Kitchens'),counter('balconies','Balconies')],
@@ -473,25 +523,48 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   @override
   Widget build(BuildContext context) {
     final c=Theme.of(context).colorScheme;
-    const names=['Type & intent','Location & details','Photos & preview'];
+    final theme=Theme.of(context);
+    const names=['Property type','Location','Price & budget','Specifications','Photos & publish'];
+    const headings=['What are you listing?','Where is the property?','Set your asking price','Describe the property','Make your listing stand out'];
+    const descriptions=['Choose the transaction and property type.','Choose a map pin or enter the address manually.','Set a fixed price or a price range.','Add the available area, room counts and other details.','Add photos, a title and a description, then review before posting.'];
     return Scaffold(
+      backgroundColor:c.surfaceContainerLowest,
       appBar:AppBar(title:Text(editing?'Edit property':'Add property')),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:600),child:Column(children:[
-        Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[const Icon(Icons.groups_outlined,size:18),const SizedBox(width:8),Expanded(child:Text(widget.group['name']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:c.primary,fontWeight:FontWeight.w700))),Text('${step+1} of 3',style:Theme.of(context).textTheme.labelMedium)]),
-          const SizedBox(height:12),
-          Row(children:List.generate(3,(i)=>Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:InkWell(onTap:!busy&&i<step?()=>setState((){step=i;error=null;}):null,child:Column(children:[
-            Container(height:5,decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(20))),
-            const SizedBox(height:6),Text(names[i],textAlign:TextAlign.center,style:TextStyle(fontSize:11,fontWeight:i==step?FontWeight.w700:FontWeight.w400,color:i==step?c.primary:c.onSurfaceVariant)),
-          ])))))),
-        ])),
+        Material(color:c.surface,child:Padding(padding:const EdgeInsets.fromLTRB(20,10,20,16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[Icon(Icons.groups_outlined,size:19,color:c.primary),const SizedBox(width:8),
+            Expanded(child:Text(widget.group['name']?.toString()??'',maxLines:1,overflow:TextOverflow.ellipsis,
+              style:TextStyle(color:c.onSurfaceVariant,fontWeight:FontWeight.w600))),
+            Text('Step ${step+1} of $stepCount',style:theme.textTheme.labelLarge?.copyWith(color:c.primary,fontWeight:FontWeight.w700)),
+          ]),
+          const SizedBox(height:14),
+          Row(children:List.generate(stepCount,(i)=>Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:
+            Container(height:6,decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(20))),
+          )))),
+          const SizedBox(height:9),
+          Text(names[step],style:theme.textTheme.labelLarge?.copyWith(fontWeight:FontWeight.w700)),
+        ]))),
         if(busy)const LinearProgressIndicator(),
-        if(error!=null)Container(margin:const EdgeInsets.fromLTRB(16,0,16,8),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.errorContainer,borderRadius:BorderRadius.circular(12)),child:Row(children:[Icon(Icons.error_outline,color:c.onErrorContainer),const SizedBox(width:8),Expanded(child:Text(error!,style:TextStyle(color:c.onErrorContainer)))])),
-        Expanded(child:SingleChildScrollView(key:ValueKey(step),padding:const EdgeInsets.fromLTRB(16,8,16,16),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:page())))),
-        Material(color:c.surface,child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,12),child:Row(children:[
-          TextButton(onPressed:busy?null:(){if(step==0){Navigator.pop(context);}else{setState((){step--;error=null;});}},child:Text(step==0?'Cancel':'Back')),
+        Expanded(child:SingleChildScrollView(
+          key:ValueKey(step), keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+          padding:const EdgeInsets.fromLTRB(18,22,18,28),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,
+            spacing:18,children:[
+              Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(headings[step],style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
+                const SizedBox(height:9),Text(descriptions[step],style:theme.textTheme.bodyMedium?.copyWith(color:c.onSurfaceVariant,height:1.45)),
+              ])),
+              if(error!=null)Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:c.errorContainer,borderRadius:BorderRadius.circular(14)),
+                child:Row(children:[Icon(Icons.error_outline,color:c.onErrorContainer),const SizedBox(width:12),Expanded(child:Text(error!,style:TextStyle(color:c.onErrorContainer)))])),
+              ...page(),
+            ]))),
+        ),
+        Material(color:c.surface,elevation:2,child:Padding(padding:const EdgeInsets.fromLTRB(20,14,20,16),child:Row(children:[
+          OutlinedButton(style:OutlinedButton.styleFrom(minimumSize:const Size(88,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+            onPressed:busy?null:(){if(step==0){Navigator.pop(context);}else{setState((){step--;error=null;});}},child:Text(step==0?'Cancel':'Back')),
           const SizedBox(width:12),
-          Expanded(child:FilledButton.icon(onPressed:busy?null:next,icon:Icon(step<2?Icons.arrow_forward:Icons.send_outlined),label:Text(busy?'Please wait…':step<2?'Continue':editing?'Save changes':'Post property'))),
+          Expanded(child:FilledButton.icon(style:FilledButton.styleFrom(minimumSize:const Size(0,52),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),
+            onPressed:busy?null:next,icon:Icon(step<stepCount-1?Icons.arrow_forward:Icons.send_outlined),
+            label:Text(busy?'Please wait…':step<stepCount-1?'Continue':editing?'Save changes':'Post property'))),
         ]))),
       ])))),
     );
@@ -504,10 +577,12 @@ class _ListingError implements Exception {
   Map get errors => raw is Map && raw['errors'] is Map ? raw['errors'] as Map : const {};
   int? get step {
     if(errors.isEmpty)return null;
-    final keys=errors.keys.map((k)=>k.toString());
+    final keys=errors.keys.map((k)=>k.toString()).toList();
     if(keys.any((k)=>['transaction_type','property_type'].contains(k)))return 0;
-    if(keys.any((k)=>k!='title'&&k!='description'&&!k.startsWith('property_images')))return 1;
-    return 2;
+    if(keys.any((k)=>const ['state_id','district_id','city_id','locality_id','states_id','districts_id','cities_or_talukas_id','localities_id','locality_name','manual_locality_name','address','pincode','latitude','longitude'].contains(k)))return 1;
+    if(keys.any((k)=>const ['price','price_max','price_type'].contains(k)))return 2;
+    if(keys.any((k)=>const ['bedrooms','bathrooms','kitchens','balconies','floor_number','total_floors','area','area_type','furnishing','possession','rera_status'].contains(k)))return 3;
+    return 4;
   }
   @override String toString(){
     if(errors.isNotEmpty)return errors.entries.map((e)=>e.value is List&&(e.value as List).isNotEmpty?(e.value as List).first.toString():e.value.toString()).join('\n');

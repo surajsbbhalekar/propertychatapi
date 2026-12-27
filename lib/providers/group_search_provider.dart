@@ -1,76 +1,106 @@
-import 'package:flutter/material.dart';
-import 'dart:async';
-
+import 'package:flutter/foundation.dart';
 import 'package:spot365/services/property_service.dart';
 
+typedef DiscoveryLoader = Future<Map<String, dynamic>> Function({
+  required String token, required String query, String? cursor,
+});
+
+/// Keeps a single bounded page of results. Older search responses may never
+/// overwrite a newer query, even if the server returns them out of order.
 class GroupSearcProvider with ChangeNotifier {
-  List<dynamic> _groups = [];
-  bool _isLoading = false;
-  bool _isLoadMore = false;
-  int _currentPage = 1;
-  int _lastPage = 1;
-  String _currentQuery = "";
-  String? _token;
-  Timer? _debounce;
+  GroupSearcProvider({
+    DiscoveryLoader? loader,
+    this.debounceDuration = const Duration(milliseconds: 400),
+  }) : _loader = loader ?? PropertyService.discoverGroups;
 
-  // Getters
-  List<dynamic> get groups => _groups;
-  bool get isLoading => _isLoading;
-  bool get isLoadMore => _isLoadMore;
-  bool get hasMoreData => _currentPage < _lastPage;
+  static const int pageSize = 20;
+  final DiscoveryLoader _loader;
+  final Duration debounceDuration;
+  List<Map<String, dynamic>> _groups = const [];
+  String _query = '';
+  String? _token, _cursor, _next, _previous, _failedCursor;
+  String? _error;
+  int _page = 1, _failedPage = 1, _generation = 0;
+  bool _loading = false, _disposed = false;
 
-  // --- 1. INITIAL SEARCH / FETCH ---
-  Future<void> searchGroups(String query, token, {bool isRefresh = true}) async {
-    _token = token?.toString();
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
+  List<Map<String, dynamic>> get groups => _groups;
+  String get query => _query;
+  String? get error => _error;
+  bool get isLoading => _loading;
+  bool get hasMoreData => _next != null;
+  bool get hasPrevious => _previous != null;
+  int get pageNumber => _page;
+  bool get canSearch => _query.runes.length >= 2 && (_token?.isNotEmpty ?? false);
 
-    // Debounce lagaya hai taaki har keypress par API hit na ho
-    _debounce = Timer(const Duration(milliseconds: 500), () async {
-      if (isRefresh) {
-        _isLoading = true;
-        _currentPage = 1;
-        _groups = [];
+  Future<void> searchGroups(String query, String? token) async {
+    final version = ++_generation;
+    _query = query.trim();
+    _token = token;
+    _groups = const [];
+    _cursor = _next = _previous = _failedCursor = null;
+    _page = _failedPage = 1;
+    _error = null;
+    _loading = canSearch;
+    notifyListeners();
+    if (!canSearch) return;
+    await Future<void>.delayed(debounceDuration);
+    if (!_isCurrent(version)) return;
+    await _fetch(version, null, 1);
+  }
+
+  bool _isCurrent(int version) => !_disposed && version == _generation;
+
+  Future<void> _fetch(int version, String? cursor, int page) async {
+    if (!_isCurrent(version) || !canSearch) return;
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final response = await _loader(token: _token!, query: _query, cursor: cursor);
+      if (!_isCurrent(version)) return;
+      final seen = <String>{};
+      final data = response['data'] as List;
+      _groups = List.unmodifiable(data.whereType<Map>().where((row) =>
+        row['id'] != null && seen.add(row['id'].toString()))
+        .take(pageSize).map((row) => Map<String, dynamic>.from(row)));
+      _cursor = cursor;
+      _next = response['next_cursor']?.toString();
+      _previous = response['previous_cursor']?.toString();
+      _page = page;
+    } catch (e) {
+      if (!_isCurrent(version)) return;
+      _error = e.toString().replaceFirst('Exception: ', '');
+      _failedCursor = cursor;
+      _failedPage = page;
+    } finally {
+      if (_isCurrent(version)) {
+        _loading = false;
         notifyListeners();
       }
-
-      _currentQuery = query;
-      final response = await PropertyService.searchGroups(query: query,token:token, page: _currentPage);
-      if (response != null) {
-        _groups = response['groups'];
-        _currentPage = response['current_page'];
-        _lastPage = response['last_page'];
-      }
-
-      _isLoading = false;
-      notifyListeners();
-    });
-  }
-
-  // --- 2. LOAD MORE (Pagination Logic) ---
-  Future<void> loadMore() async {
-    // Agar pehle se load ho raha hai ya data khatam ho gaya hai toh rukk jao
-    if (_isLoadMore || _currentPage >= _lastPage) return;
-
-    _isLoadMore = true;
-    notifyListeners();
-
-    _currentPage++;
-    final response = await PropertyService.searchGroups(query: _currentQuery, token: _token, page: _currentPage);
-
-    if (response != null) {
-      // Naya data purani list mein add karo
-      _groups.addAll(response['groups']);
-      _currentPage = response['current_page'];
     }
-
-    _isLoadMore = false;
-    notifyListeners();
   }
 
-  // Clean up
+  Future<void> loadMore() async {
+    if (_loading || _next == null) return;
+    await _fetch(++_generation, _next, _page + 1);
+  }
+  Future<void> previousPage() async {
+    if (_loading || _previous == null) return;
+    await _fetch(++_generation, _previous, _page > 1 ? _page - 1 : 1);
+  }
+  Future<void> retry() async {
+    if (_loading || !canSearch) return;
+    await _fetch(++_generation, _failedCursor, _failedPage);
+  }
+  Future<void> refreshCurrent() async {
+    if (_loading || !canSearch) return;
+    await _fetch(++_generation, _cursor, _page);
+  }
+
   @override
   void dispose() {
-    _debounce?.cancel();
+    _disposed = true;
+    _generation++;
     super.dispose();
   }
 }
