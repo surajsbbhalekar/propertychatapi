@@ -14,8 +14,10 @@ class ChatService {final http.Client client;ChatService({http.Client? client}):c
 Future<Map<String,dynamic>> sendTo(String token,String scope,int id,String message,String clientId,{ChatAttachmentDraft? attachment})async{
   if(!['conversations','groups'].contains(scope)||id<=0)throw ArgumentError('Invalid chat');
   final uri=Uri.parse('${ApiUrls.baseUrl}/$scope/$id/messages');
-  if(attachment==null)return _body(await client.post(uri,headers:h(token),
-    body:jsonEncode({'message':message,'client_message_id':clientId})).timeout(const Duration(seconds:25)));
+  if(attachment==null){
+    return _body(await client.post(uri,headers:h(token),
+      body:jsonEncode({'message':message,'client_message_id':clientId})).timeout(const Duration(seconds:25)));
+  }
   final req=http.MultipartRequest('POST',uri);
   req.headers.addAll({'Authorization':'Bearer $token','Accept':'application/json'});
   req.fields.addAll({'message':message,'client_message_id':clientId});
