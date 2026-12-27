@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../elements/property_location_map.dart';
 import '../services/api_urls.dart';
 import '../services/property_service.dart';
 
@@ -8,11 +8,12 @@ typedef PropertyDetailLoader = Future<Map<String, dynamic>> Function(int id, Str
 /// Full, authorized listing read used by group timelines and private inquiries.
 class PropertyDetailScreen extends StatefulWidget {
   const PropertyDetailScreen({super.key, required this.propertyId, required this.token,
-    this.showInquiry = false, this.loader});
+    this.showInquiry = false, this.loader, this.mapBuilder});
   final int propertyId;
   final String token;
   final bool showInquiry;
   final PropertyDetailLoader? loader;
+  final PropertyMapBuilder? mapBuilder;
 
   @override State<PropertyDetailScreen> createState() => _PropertyDetailScreenState();
 }
@@ -118,10 +119,39 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
     ));
   }
 
-  Future<void> _map(double lat,double lng) async {
-    final uri=Uri.https('www.google.com','/maps/search/',{'api':'1','query':'$lat,$lng'});
-    try { if(await launchUrl(uri,mode:LaunchMode.externalApplication))return; } catch (_) {}
-    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open location.')));
+  Widget _locationSection(PropertyLocationData location) {
+    final point=location.pin, query=location.mapQuery;
+    final c=Theme.of(context).colorScheme;
+    return _section('Location',Icons.location_on_outlined,[
+      if(location.fields['Full address']!=null)_fact('Full address',location.fields['Full address']!),
+      if(point!=null)...[
+        ClipRRect(borderRadius:BorderRadius.circular(14),child:SizedBox(
+          height:220,child:widget.mapBuilder?.call(point,false)??PropertyLocationMap(pin:point),
+        )),
+        Row(children:[
+          Icon(Icons.location_on,size:16,color:c.primary),const SizedBox(width:6),
+          Expanded(child:Text('Saved map pin · ${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}',
+            style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant))),
+        ]),
+        FilledButton.tonalIcon(onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>
+          PropertyLocationScreen(location:location,mapBuilder:widget.mapBuilder))),
+          icon:const Icon(Icons.fullscreen),label:const Text('Larger map')),
+        OutlinedButton.icon(onPressed:()=>openPropertyMap(context,query!),
+          icon:const Icon(Icons.directions_outlined),label:const Text('Open in Maps')),
+      ] else ...[
+        Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(
+          color:c.surfaceContainerHighest,borderRadius:BorderRadius.circular(12)),
+          child:Row(children:[Icon(Icons.location_off_outlined,color:c.onSurfaceVariant),const SizedBox(width:10),
+            Expanded(child:Text(query==null?'Location not provided.':'Map pin not saved. Search the supplied address to find the area.'))])),
+        if(query!=null)OutlinedButton.icon(onPressed:()=>openPropertyMap(context,query),
+          icon:const Icon(Icons.search),label:const Text('Search address')),
+      ],
+      if(location.fields.keys.any((key)=>key!='Full address'))
+        LayoutBuilder(builder:(context,box)=>Wrap(spacing:18,runSpacing:18,children:[
+          for(final entry in location.fields.entries)if(entry.key!='Full address')
+            SizedBox(width:box.maxWidth<230?box.maxWidth:(box.maxWidth-18)/2,child:_fact(entry.key,entry.value)),
+        ])),
+    ]);
   }
 
   List<Widget> _content(Map<String,dynamic> p) {
@@ -140,14 +170,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
       'Total floors':_value(p['total_floors']), 'Furnishing':_human(p['furnishing']),
       'Possession':_human(p['possession']),'RERA status':_human(p['rera_status']),
     };
-    final location=<String,String?>{
-      'State':_relationName(p['state']), 'District':_relationName(p['district']),
-      'City / Taluka':_relationName(p['city']), 'Village / Locality':_relationName(p['locality'])??_value(p['manual_locality_name']),
-      'Full address':_value(p['address']), 'PIN code':_value(p['pincode']),
-    };
-    final lat=double.tryParse(p['latitude']?.toString()??'');
-    final lng=double.tryParse(p['longitude']?.toString()??'');
-    final hasPin=lat!=null&&lng!=null&&lat.isFinite&&lng.isFinite&&lat.abs()<=90&&lng.abs()<=180;
+    final location=PropertyLocationData.fromJson(p);
     final type=[_human(p['transaction_type']),_human(p['property_type'])].whereType<String>().join(' · ');
     return [
       _gallery(p),
@@ -155,18 +178,18 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
         if(type.isNotEmpty)Text(type,style:theme.textTheme.labelLarge?.copyWith(color:c.primary,fontWeight:FontWeight.w700)),
         Text(amount,style:theme.textTheme.headlineMedium?.copyWith(color:c.primary,fontWeight:FontWeight.w800)),
         Text(_value(p['title'])??'Property listing',style:theme.textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
+        if(location.summary.isNotEmpty)Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Icon(Icons.location_on_outlined,color:c.primary,size:20),const SizedBox(width:8),
+          Expanded(child:Text(location.summary,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:c.onSurfaceVariant))),
+        ]),
         if(_relationName(p['group'])!=null)Text('Group: ${_relationName(p['group'])}',style:TextStyle(color:c.onSurfaceVariant)),
         if(_value(p['moderation_status'])!=null&&p['moderation_status']!='approved')Text('Listing status: ${_human(p['moderation_status'])}',style:TextStyle(color:c.onSurfaceVariant)),
       ]),
+      _locationSection(location),
       if(details.values.any((v)=>v!=null))_section('Property specifications',Icons.home_work_outlined,[
         LayoutBuilder(builder:(context,box)=>Wrap(spacing:18,runSpacing:22,children:[
           for(final e in details.entries)if(e.value!=null)SizedBox(width:box.maxWidth<230?box.maxWidth:(box.maxWidth-18)/2,child:_fact(e.key,e.value!)),
         ])),
-      ]),
-      _section('Location',Icons.location_on_outlined,[
-        for(final e in location.entries)if(e.value!=null)_fact(e.key,e.value!),
-        if(lat!=null&&lng!=null&&lat.isFinite&&lng.isFinite&&lat.abs()<=90&&lng.abs()<=180)OutlinedButton.icon(onPressed:()=>_map(lat,lng),icon:const Icon(Icons.map_outlined),label:const Text('Open map')),
-        if(!hasPin&&!location.values.any((v)=>v!=null))const Text('Location not specified.'),
       ]),
       _section('Description',Icons.description_outlined,[
         Text(_value(p['description'])??'No description provided.',style:theme.textTheme.bodyLarge?.copyWith(height:1.5)),
