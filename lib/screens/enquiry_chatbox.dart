@@ -11,7 +11,9 @@ class EnquiryChatbox extends StatefulWidget {
   final int conversationId, propertyId, receiverId, myId;
   final String userName, token;
   final String? propertyTitle, thumbnailUrl;
-  const EnquiryChatbox({super.key, required this.conversationId, required this.propertyId, required this.receiverId, required this.userName, required this.token, required this.myId, this.propertyTitle, this.thumbnailUrl});
+  final bool embedded;
+  final VoidCallback? onClose;
+  const EnquiryChatbox({super.key, required this.conversationId, required this.propertyId, required this.receiverId, required this.userName, required this.token, required this.myId, this.propertyTitle, this.thumbnailUrl, this.embedded = false, this.onClose});
   @override State<EnquiryChatbox> createState() => _EnquiryChatboxState();
 }
 class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObserver {
@@ -60,11 +62,13 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
   @override Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
-    final wide = MediaQuery.sizeOf(context).width >= 850;
+    final wide = MediaQuery.sizeOf(context).width >= (widget.embedded ? 1240 : 850);
     return Scaffold(
-      backgroundColor: dark ? const Color(0xff111e19) : const Color(0xfff0f5f1),
+      backgroundColor: dark ? const Color(0xff111e19) : const Color(0xffeef5ef),
       appBar: AppBar(
-        titleSpacing: 0,
+        automaticallyImplyLeading: !widget.embedded,
+        titleSpacing: widget.embedded ? 16 : 0,
+        actions: [if (widget.embedded) IconButton(tooltip: 'Close conversation', onPressed: widget.onClose, icon: const Icon(Icons.close))],
         title: Consumer<ChatProvider>(builder: (_, provider, __) => Row(children: [
           CircleAvatar(backgroundColor: scheme.primaryContainer, child: Text(widget.userName.isEmpty ? '?' : widget.userName.substring(0, 1).toUpperCase(), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
           const SizedBox(width: 10),

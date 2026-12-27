@@ -181,10 +181,10 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
   }
   @override
   Widget build(BuildContext context) {
-    const green=Color(0xff07684e);
-    return Scaffold(appBar:AppBar(title:Text(editing?'Edit property':'Add property')),body:SafeArea(child:Column(children:[
+    final green=Theme.of(context).colorScheme.primary;
+    return Scaffold(appBar:AppBar(title:Text(editing?'Edit property':'Add property')),body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(20,8,20,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(widget.group['name']?.toString()??'',style:const TextStyle(color:green,fontWeight:FontWeight.w600)),
+        Text(widget.group['name']?.toString()??'',style:TextStyle(color:green,fontWeight:FontWeight.w600)),
         const SizedBox(height:8),Row(children:List.generate(3,(i)=>Expanded(child:Container(height:4,margin:const EdgeInsets.only(right:4),color:i<=step?green:Theme.of(context).colorScheme.outlineVariant)))),
         const SizedBox(height:8),Text(['Type & intent','Location & details','Photos & preview'][step],style:Theme.of(context).textTheme.titleLarge),
       ])),
@@ -224,7 +224,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
         ],
       ])))))),
       Padding(padding:const EdgeInsets.all(16),child:Row(children:[TextButton(onPressed:busy?null:(){if(step==0){Navigator.pop(context);}else{setState((){step--;error=null;});}},child:Text(step==0?'Cancel':'Back')),const Spacer(),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:next,child:Text(busy?'Saving…':step<2?'Continue':editing?'Save changes':'Send property to chat'))])),
-    ])));
+    ])))));
   }
 }
 class _PlaceDialog extends StatefulWidget {

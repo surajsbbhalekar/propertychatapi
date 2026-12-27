@@ -4,6 +4,8 @@ import 'package:spot365/services/auth_api.dart';
 
 import 'package:spot365/services/property_chat_service.dart';
 import 'package:spot365/components/ad_banner.dart';
+import 'package:provider/provider.dart';
+import '../providers/chat_provider.dart';
 
 class PropertyInquiryListScreen extends StatefulWidget {
   final dynamic property;
@@ -36,10 +38,11 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
 
     // 1. Apni ID nikalein (SharedPreferences se ya jahan aapne save ki ho)
     //myId = userData?.id; // Make sure login ke waqt 'user_id' save kiya ho
+    if (!mounted) return;
     if (userData != null) {
       setState(() {
         // Brackets use karein kyunki userData ek Map<String, dynamic> hai
-        myId = userData['id'];
+        myId = int.tryParse(userData['id'].toString());
       });
     }
     // 2. Service call karein
@@ -49,6 +52,7 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
         widget.property['id']
     );
 
+    if (!mounted) return;
     setState(() {
       inquiryUsers = data;
       isLoading = false;
@@ -61,160 +65,54 @@ class _PropertyInquiryListScreenState extends State<PropertyInquiryListScreen> {
   }
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F2F5),
-      body: CustomScrollView(
-        slivers: [
-          // Dynamic Header with Property Info
-          SliverAppBar(
-            expandedHeight: 120.0,
-            floating: false,
-            pinned: true,
-            backgroundColor: const Color(0xFF1B5E20),
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                "Inquiries: ${widget.property['title']}",
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF1B5E20), Color(0xFFB066FE)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // List of Users
-          SliverPadding(
-            padding: const EdgeInsets.all(15),
-            sliver: isLoading
-                ? const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
-                : inquiryUsers.isEmpty
-                ? SliverToBoxAdapter(child: _buildEmptyState())
-                : SliverList(
-              delegate: SliverChildBuilderDelegate(
-                    (context, index) => _buildInquiryTile(inquiryUsers[index]),
-                childCount: inquiryUsers.length,
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(child: AppAdBanner(placement: 'chat_list_inline', token: widget.token)),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Property inquiries')),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
+        child: Column(children: [
+          ListTile(leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.apartment_outlined, color: scheme.onPrimaryContainer)),
+            title: Text(widget.property['title']?.toString() ?? 'Property', style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${inquiryUsers.length} conversations'),
+            trailing: IconButton(tooltip: 'Refresh', onPressed: isLoading ? null : _fetchInquiries, icon: const Icon(Icons.refresh))),
+          const Divider(height: 1),
+          if (isLoading) const LinearProgressIndicator(minHeight: 2),
+          Expanded(child: RefreshIndicator(onRefresh: _fetchInquiries,
+            child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+              if (!isLoading && inquiryUsers.isEmpty) Padding(padding: const EdgeInsets.all(40), child: Column(children: [
+                CircleAvatar(radius: 36, backgroundColor: scheme.primaryContainer, child: Icon(Icons.chat_bubble_outline, color: scheme.primary, size: 32)),
+                const SizedBox(height: 16), const Text('No inquiries yet', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              ])),
+              for (final chat in inquiryUsers) ...[_buildInquiryTile(chat), const Divider(height: 1)],
+              AppAdBanner(placement: 'chat_list_inline', token: widget.token),
+            ]),
+          )),
+        ]),
+      ))),
     );
   }
 
   Widget _buildInquiryTile(dynamic chat) {
-    // 1. Sahi naam nikalein (sender ya receiver mein se check karke)
-    final String userName = _getOtherUserName(chat);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Hero(
-          tag: 'chat-${chat['id']}',
-          child: CircleAvatar(
-            radius: 28,
-            backgroundColor: const Color(0xFF1B5E20).withValues(alpha: 0.1),
-            child: Text(
-              userName.isNotEmpty ? userName[0].toUpperCase() : "?",
-              style: const TextStyle(
-                color: Color(0xFF1B5E20),
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-              ),
-            ),
+    final scheme = Theme.of(context).colorScheme;
+    final userName = _getOtherUserName(chat);
+    final receiverId = int.tryParse(chat['counterpart']?['id']?.toString() ?? '');
+    final conversationId = int.tryParse(chat['id']?.toString() ?? '');
+    final propertyId = int.tryParse((chat['property_id'] ?? widget.property['id']).toString());
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      leading: CircleAvatar(radius: 24, backgroundColor: scheme.primaryContainer,
+        child: Text(userName.isNotEmpty ? userName[0].toUpperCase() : '?',
+          style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
+      title: Text(userName, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(chat['last_message']?['preview']?.toString() ?? 'Start a conversation', maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: myId == null || receiverId == null || conversationId == null || propertyId == null ? null :
+        () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChangeNotifierProvider(
+          create: (_) => ChatProvider(), child: EnquiryChatbox(
+            conversationId: conversationId, propertyId: propertyId, receiverId: receiverId,
+            userName: userName, token: widget.token, myId: myId!,
+            propertyTitle: widget.property['title']?.toString(),
           ),
-        ),
-        title: Text(
-          userName,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            chat['last_message']?['preview'] ?? "",
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: Colors.grey.shade600),
-          ),
-        ),
-        // --- FIX: Overflow handle karne ke liye min size aur thoda compact design ---
-        trailing: Column(
-          mainAxisSize: MainAxisSize.min, // Yeh vertical overflow ko rokega
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            const Text(
-              "Recent",
-              style: TextStyle(fontSize: 10, color: Colors.grey),
-            ),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.all(6), // Padding thodi kam ki
-              decoration: const BoxDecoration(
-                color: Color(0xFF1B5E20),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.chevron_right,
-                color: Colors.white,
-                size: 16, // Size thoda optimize kiya
-              ),
-            ),
-          ],
-        ),
-        onTap: () {
-          int receiverId = chat['counterpart']['id'];
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => EnquiryChatbox(
-                conversationId: chat['id'],
-                propertyId: chat['property_id'],
-                receiverId: receiverId,
-                userName: userName, // Filtered name jo tile pe dikh raha hai
-                token: widget.token,
-                myId: myId!,
-              ),
-            ),
-          );
-         // print("Opening chat with $userName");
-          // Yahan aap apna Private Inquiry Modal ya Screen call kar sakte hain
-        },
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const SizedBox(height: 100),
-        Icon(Icons.chat_bubble_outline, size: 100, color: Colors.grey.shade300),
-        const SizedBox(height: 20),
-        const Text(
-          "No inquiries found",
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey),
-        ),
-        const Text("Don't worry, buyers will reach out soon!"),
-      ],
+        ))),
     );
   }
 }

@@ -135,7 +135,7 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
     appBar: AppBar(title: const Text('Announcements'), actions: [
       IconButton(tooltip: 'Post requirement', onPressed: _city == null || _busy ? null : _post, icon: const Icon(Icons.add)),
     ]),
-    body: Column(children: [
+    body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 880), child: Column(children: [
       Padding(padding: const EdgeInsets.all(12), child: Row(children: [
         Expanded(child: TextField(controller: _cityQuery, onSubmitted: (_) => _searchCities(),
           decoration: const InputDecoration(labelText: 'Search city', border: OutlineInputBorder()))),
@@ -169,6 +169,6 @@ class _AnnouncementsScreenState extends State<AnnouncementsScreen> {
         ]))),
         if (_cursor != null) TextButton(onPressed: _busy ? null : () => _load(more: true), child: const Text('Load more')),
       ])),
-    ]),
+    ]))),
   );
 }

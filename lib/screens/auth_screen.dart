@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +7,7 @@ import '../providers/language_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_urls.dart';
 import 'qa_login_panel.dart';
+import '../ui/spot_theme.dart';
 import 'main_home_tabs.dart';
 import 'google_web_login_stub.dart'
     if (dart.library.js_interop) 'google_web_login.dart';
@@ -19,27 +19,7 @@ class AuthScreen extends StatefulWidget {
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _animCtrl;
-  late Animation<double> _fadeAnim;
-
-  final ScrollController _scrollController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    _animCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
-    _fadeAnim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeInOut);
-    _animCtrl.forward();
-  }
-
-  @override
-  void dispose() {
-    _animCtrl.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
+class _AuthScreenState extends State<AuthScreen> {
   Future<void> _completeLogin(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isLoggedIn', true);
@@ -61,162 +41,90 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final lang = Provider.of<LanguageProvider>(context);
-    final theme = Provider.of<ThemeProvider>(context);
-    final auth = Provider.of<AuthProvider>(context);
-
-    final bool isHindi = lang.isHindi;
-    final bool isDark = theme.isDark;
-    final size = MediaQuery.of(context).size;
-
-    final bgGradient = isDark
-        ? const LinearGradient(colors: [Color(0xFF111E19), Color(0xFF203A30), Color(0xFF193D31)])
-        : const LinearGradient(
-      colors: [Color(0xFFE1F3EB), Color(0xFFFFFFFF)],
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-    );
-
+    final lang = context.watch<LanguageProvider>();
+    final theme = context.watch<ThemeProvider>();
+    final auth = context.watch<AuthProvider>();
+    final scheme = Theme.of(context).colorScheme;
+    final hindi = lang.isHindi;
     return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Stack(
-        children: [
-          Container(decoration: BoxDecoration(gradient: bgGradient)),
-
-          // floating glass circles
-          Positioned(top: -80, left: -40, child: _bgCircle(160, Colors.white.withValues(alpha: 0.15))),
-          Positioned(bottom: -100, right: -60, child: _bgCircle(220, Colors.white.withValues(alpha: 0.1))),
-
-          // animated glass form
-          Center(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 80),
-              child: FadeTransition(
-                opacity: _fadeAnim,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 600),
-                  transitionBuilder: (child, anim) =>
-                      ScaleTransition(scale: CurvedAnimation(parent: anim, curve: Curves.easeOutBack), child: child),
-                  child: _buildGlassCard(size, isDark, isHindi, auth),
-                ),
+      backgroundColor: SpotTheme.wall(context),
+      body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
+        final wide = bounds.maxWidth >= 760;
+        return Center(child: SingleChildScrollView(
+          padding: EdgeInsets.all(wide ? 32 : 18),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Material(
+              color: scheme.surface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22),
+                side: BorderSide(color: scheme.outlineVariant)),
+              clipBehavior: Clip.antiAlias,
+              child: Flex(direction: wide ? Axis.horizontal : Axis.vertical,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (wide)
+                    SizedBox(width: 330, child: Container(
+                      constraints: const BoxConstraints(minHeight: 540),
+                      padding: const EdgeInsets.all(36),
+                      color: SpotTheme.rail,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Row(children: [Icon(Icons.home_work_outlined, color: Colors.white, size: 34),
+                          SizedBox(width: 10), Text('Spot365', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 24))]),
+                        const SizedBox(height: 72),
+                        const Icon(Icons.maps_home_work_outlined, color: Color(0xffb5e3cf), size: 82),
+                        const SizedBox(height: 24),
+                        Text(hindi ? 'अपनी प्रॉपर्टी कम्युनिटी से जुड़ें' : 'Connect with your property community.',
+                          style: const TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w700, height: 1.15)),
+                        const SizedBox(height: 20),
+                        const Text('Groups, properties and conversations — all in one place.', style: TextStyle(color: Color(0xffc7e8dc), height: 1.6)),
+                      ]),
+                    )),
+                  if (wide) Expanded(child: _login(context, auth, theme, hindi))
+                  else _login(context, auth, theme, hindi),
+                ],
               ),
             ),
           ),
-
-          // dark mode toggle
-          Positioned(
-            top: 16,
-            left: 16,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: IconButton(
-                key: ValueKey(isDark),
-                icon: Icon(isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
-                    color: isDark ? Colors.white70 : Colors.black87),
-                onPressed: () => theme.toggleTheme(),
-              ),
-            ),
-          ),
-
-          // language switcher
-          Positioned(
-            top: 16,
-            right: 16,
-            child: GestureDetector(
-              onTap: () => lang.toggleLanguage(),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white12 : Colors.white.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark ? Colors.black45 : Colors.white70,
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Text(
-                  isHindi ? "ENGLISH" : "हिन्दी",
-                  style: TextStyle(
-                    color: isDark ? Colors.white70 : Colors.black87,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ));
+      })),
     );
   }
 
-  Widget _buildGlassCard(Size size, bool isDark, bool isHindi, AuthProvider auth) {
-    return Container(
-      width: size.width * 0.9,
-      padding: const EdgeInsets.all(26),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          colors: [
-            Colors.white.withValues(alpha: isDark ? 0.05 : 0.3),
-            Colors.white.withValues(alpha: isDark ? 0.02 : 0.15),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 30, offset: const Offset(0, 10)),
-          BoxShadow(color: Colors.white.withValues(alpha: 0.15), blurRadius: 10, offset: const Offset(-5, -5)),
-        ],
-      ),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-        child: Column(
-            children: [
-              Icon(Icons.home_rounded, size: 72, color: isDark ? Colors.greenAccent : Colors.green.shade700),
-              const SizedBox(height: 10),
-              Text(
-                isHindi ? 'Spot365 में स्वागत है' : 'Welcome to Spot365',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
-                const SizedBox(height: 14),
-                SizedBox(width: double.infinity, height: 50, child: OutlinedButton(
-                  onPressed: auth.loading ? null : () => _googleSignIn(context),
-                  style: OutlinedButton.styleFrom(backgroundColor: isDark ? const Color(0xff24382e) : Colors.white, foregroundColor: isDark ? Colors.white : const Color(0xff17342b), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(isHindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
-                )),
-              ],
-              if (kIsWeb && ApiUrls.qaLoginEnabled)
-                QaLoginPanel(onLogin: _qaSignIn),
-              if (kIsWeb && !ApiUrls.qaLoginEnabled)
-                GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
-              if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)
-                Text(isHindi ? 'Google लॉगिन Android और वेब पर उपलब्ध है।' : 'Google sign-in is available on Android and web.'),
-            ],
-          ),
-      ),
-    );
-  }
-
-  Widget _bgCircle(double size, Color color) {
-    return Container(
-      height: size,
-      width: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+  Widget _login(BuildContext context, AuthProvider auth, ThemeProvider theme, bool hindi) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 20, 26, 30),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Icon(Icons.home_work_outlined, color: scheme.primary, size: 28),
+          const SizedBox(width: 8),
+          Text('Spot365', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: scheme.primary)),
+          const Spacer(),
+          TextButton(onPressed: context.read<LanguageProvider>().toggleLanguage, child: Text(hindi ? 'EN' : 'हिन्दी')),
+          IconButton(tooltip: 'Change theme', onPressed: theme.toggleTheme,
+            icon: Icon(theme.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined)),
+        ]),
+        const SizedBox(height: 16),
+        Text(hindi ? 'लॉग इन या साइन अप करें' : 'Log in or sign up', textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 16),
+        const Divider(),
+        const SizedBox(height: 24),
+        Text(hindi ? 'Spot365 में स्वागत है' : 'Welcome to Spot365', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -.6)),
+        const SizedBox(height: 8),
+        Text(hindi ? 'अपनी प्रॉपर्टी कम्युनिटी से जुड़ें।' : 'Connect with your property community.', style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5)),
+        const SizedBox(height: 26),
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          SizedBox(height: 50, child: OutlinedButton(
+            onPressed: auth.loading ? null : () => _googleSignIn(context),
+            child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) :
+              Text(hindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
+          )),
+        if (kIsWeb && ApiUrls.qaLoginEnabled) QaLoginPanel(onLogin: _qaSignIn),
+        if (kIsWeb && !ApiUrls.qaLoginEnabled) GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
+        if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)
+          Text(hindi ? 'Google लॉगिन Android और वेब पर उपलब्ध है।' : 'Google sign-in is available on Android and web.'),
+      ]),
     );
   }
 }

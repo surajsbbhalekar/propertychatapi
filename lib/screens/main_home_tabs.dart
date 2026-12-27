@@ -9,13 +9,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:spot365/elements/property_widget_element.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/profile_screen.dart';
-import 'package:spot365/screens/property_list_screen.dart';
-import 'package:spot365/screens/search_home_screen.dart';
-import 'package:spot365/screens/wish_list.dart';
+import '../providers/theme_provider.dart';
+import '../ui/spot_theme.dart';
 
 
 
@@ -33,8 +31,6 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
   int _selectedIndex = 0;
   String token ="";
   final TextEditingController _groupNameController = TextEditingController();
-  final TextEditingController _searchcontroller = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
   XFile? _selectedGroupImage;
   @override
   void initState() {
@@ -42,16 +38,6 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initData();
-    _scrollController.addListener(_scrollListener);
-  }
-
-  void _scrollListener() async{
-    if (_scrollController.hasClients && _scrollController.position.pixels >= _scrollController.position.maxScrollExtent * 0.9) {
-      final provider = Provider.of<GroupProvider>(context, listen: false);
-      if (!provider.isLoading) {
-      await  provider.loadMoreGroups(token);
-      }
-    }
   }
 
   Future<void> _initData() async {
@@ -86,145 +72,97 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     _heartbeatTimer?.cancel();
     _heartbeatApi.client.close();
-    _scrollController.dispose();
     _groupNameController.dispose();
-    _searchcontroller.dispose();
     super.dispose();
   }
-  Widget _homeWidget(){
-    return SafeArea(
-      child: Column(
-        children: [
-          // --- TOP BAR (Title + Account + Notification) ---
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween, // Isse Text left mein aur Icons right mein jayenge
-              children: [
-                // --- LEFT SIDE: Brand Name ---
-                const Text(
-                  "Groups",
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF168B61),
-                    letterSpacing: 1.2,
-                  ),
-                ),
+  void _navigate(int index) => setState(() => _selectedIndex = index);
 
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(tooltip: 'Find groups', icon: const Icon(Icons.search), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchHomeScreen()))),
-                  IconButton(tooltip: 'Wishlist', icon: const Icon(Icons.favorite_border), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WishlistScreen()))),
-                  IconButton(tooltip: 'Announcements', icon: const Icon(Icons.notifications_none), onPressed: token.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => AnnouncementsScreen(token: token)))),
-                ]),
-              ],
-            ),
+  static const _labels = ['Chats', 'Groups', 'Announcements', 'Profile'];
+  static const _icons = [Icons.chat_bubble_outline, Icons.groups_outlined,
+    Icons.campaign_outlined, Icons.person_outline];
+  static const _selectedIcons = [Icons.chat_bubble, Icons.groups,
+    Icons.campaign, Icons.person];
+
+  Widget _destination(int index, {required bool desktop}) {
+    final selected = _selectedIndex == index;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: _labels[index],
+      child: Tooltip(message: _labels[index], child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _navigate(index),
+        child: Container(
+          margin: EdgeInsets.symmetric(horizontal: desktop ? 7 : 2, vertical: 3),
+          padding: EdgeInsets.symmetric(vertical: desktop ? 13 : 8, horizontal: desktop ? 1 : 2),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white.withValues(alpha: .17) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
           ),
-
-          // --- SEARCH BAR (Full Width) ---
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: TextField(
-              controller: _searchcontroller,
-              onChanged: (value) {
-                // Search logic trigger karein
-                Provider.of<GroupProvider>(context, listen: false).onSearchChanged(value, token);
-              },
-              decoration: InputDecoration(
-                hintText: "Search",
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // --- PROPERTY GROUPS LIST ---
-          Expanded(
-              child:
-              Consumer<GroupProvider>(
-                builder: (context, provider, child) {
-                  // Agar data load ho raha hai aur list khali hai
-                  if (provider.isLoading && provider.groups.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  return
-                    ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: provider.groups.length,
-                      itemBuilder: (context, index) {
-                        final group = provider.groups[index];
-                        final bool isOwner = group['is_my_group'] == 1;
-
-                        // Static function call
-                        return PropertyWidgetElement.buildPropertyCard(
-                          context: context,
-                          title: group['name'],
-                          members: "${group['members_count']} members",
-                          isGradient: isOwner,
-                          isOwner: isOwner,
-                          badge: group['members_count'].toString(),
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => PropertyListScreen(
-                                  group: group, // Poora group object pass kar rahe hain (id, is_my_group, etc.)
-                                  token: token, // Jo token aapne _initData mein save kiya tha
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    );
-                },
-              )
-          ),
-        ],
-      ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(selected ? _selectedIcons[index] : _icons[index],
+              size: desktop ? 25 : 23, color: Colors.white),
+            const SizedBox(height: 5),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(_labels[index],
+              style: TextStyle(color: selected ? Colors.white : const Color(0xffc6e4d8),
+                fontSize: desktop ? 10 : 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500))),
+          ]),
+        ),
+      )),
     );
   }
+
+  Widget _rail(bool desktop) {
+    if (!desktop) {
+      return ColoredBox(color: SpotTheme.rail, child: SafeArea(
+        top: false, child: Row(children: List.generate(4, (i) => Expanded(child: _destination(i, desktop: false)))),
+      ));
+    }
+    return SizedBox(width: 86, child: ColoredBox(color: SpotTheme.rail, child: SafeArea(
+      child: Column(children: [
+        const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Column(children: [
+          Icon(Icons.home_work_outlined, color: Colors.white, size: 31),
+          SizedBox(height: 5),
+          Text('Spot365', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+        ])),
+        Expanded(child: SingleChildScrollView(child: Column(children: [
+          for (var i = 0; i < 4; i++) _destination(i, desktop: true),
+        ]))),
+        IconButton(tooltip: 'Change theme', onPressed: context.read<ThemeProvider>().toggleTheme,
+          icon: Icon(context.watch<ThemeProvider>().isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: Colors.white)),
+        const SizedBox(height: 8),
+        IconButton(tooltip: 'Your profile', onPressed: () => _navigate(3),
+          icon: const CircleAvatar(radius: 17, backgroundColor: Color(0xffd9f4e5), child: Icon(Icons.person_outline, color: SpotTheme.rail, size: 21))),
+        const SizedBox(height: 10),
+      ]),
+    )));
+  }
+
+  Widget _screen() {
+    switch (_selectedIndex) {
+      case 2:
+        return token.isEmpty ? const Center(child: CircularProgressIndicator()) : AnnouncementsScreen(token: token);
+      case 3:
+        return const ProfileScreen();
+      default:
+        return ChatInboxScreen(
+          key: ValueKey(_selectedIndex),
+          groupsOnly: _selectedIndex == 1,
+          onCreateGroup: token.isEmpty ? null : () => _showCreateDialog(context, token),
+          onAnnouncements: () => _navigate(2),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: _selectedIndex == 0 ? const ChatInboxScreen() : _selectedIndex == 1 ? _homeWidget() : const ProfileScreen(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-        floatingActionButton: _selectedIndex == 1 && token.isNotEmpty ? FloatingActionButton(
-          onPressed: () {
-           // _showCreateGroupDialog(context);
-            _showCreateDialog(context,token);
-          },
-          backgroundColor: const Color(0xFF126C4B), // Purple Color
-          elevation: 6,
-          shape: const CircleBorder(), // Isse perfect circle banega
-          child: const Icon(Icons.add, color: Colors.white, size: 28),
-        ) : null,
-
-      // --- BOTTOM NAVIGATION BAR ---
-      bottomNavigationBar: NavigationBar(
-        height: 70,
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        indicatorColor: Theme.of(context).colorScheme.primaryContainer,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble_rounded), label: 'Chats'),
-          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups_rounded), label: 'Groups'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person_rounded), label: 'Profile'),
-        ],
-      ),
-    );
+    return LayoutBuilder(builder: (context, bounds) {
+      final desktop = bounds.maxWidth >= 850;
+      return Scaffold(
+        body: desktop ? Row(children: [_rail(true), Expanded(child: _screen())]) : _screen(),
+        bottomNavigationBar: desktop ? null : _rail(false),
+      );
+    });
   }
 
   void _showCreateDialog(BuildContext context, String token) {
@@ -239,7 +177,8 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
               builder: (context, provider, child) {
                 return AlertDialog(
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                  title: const Text("Create New Group"),
+                  scrollable: true,
+                  title: const Text("Create group"),
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -279,7 +218,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                       TextField(
                         controller: _groupNameController,
                         decoration: const InputDecoration(
-                          hintText: "Group Name",
+                          hintText: "Group name",
                           border: OutlineInputBorder(),
                         ),
                       ),
