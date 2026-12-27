@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter;
+import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthLimitingTextInputFormatter, Uint8List;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../elements/property_map_picker.dart';
@@ -412,11 +411,11 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     ]);
   }
   List<Widget> page(){
-    if(step==0)return [
+    if(step==0) { return [
       section('Transaction type *',Icons.swap_horiz,[chips('transaction_type','Select intent',transactions)]),
       section('Property type *',Icons.home_work_outlined,[typeGrid()]),
-    ];
-    if(step==1)return [
+    ]; }
+    if(step==1) { return [
       section('Location',Icons.location_on_outlined,[
         Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Theme.of(context).colorScheme.primaryContainer,borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[const Icon(Icons.map_outlined,size:30),const SizedBox(width:10),Expanded(child:Text(pin==null?'Choose a map pin':'Map pin saved',style:const TextStyle(fontWeight:FontWeight.w700))),if(pin!=null)IconButton(tooltip:'Remove pin',onPressed:busy?null:()=>setState((){pin=null;locationNotice=null;}),icon:const Icon(Icons.close))]),
@@ -450,7 +449,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
         choice('possession','Possession',{'ready_to_move':'Ready to move','under_construction':'Under construction'},optional:true),
         choice('rera_status','RERA status',{'registered':'Registered','not_registered':'Not registered','not_applicable':'Not applicable'},optional:true),
       ],subtitle:'Optional'),
-    ];
+    ]; }
     return [
       section('Property photos',Icons.collections_outlined,[
         OutlinedButton.icon(onPressed:busy||photos.length+savedPhotos.length>=maxPhotos?null:pickPhotos,icon:const Icon(Icons.add_photo_alternate_outlined),label:Text('Add photos · ${photos.length+savedPhotos.length}/5')),

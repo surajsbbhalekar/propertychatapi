@@ -73,10 +73,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       });
       if (isMember) await _refresh();
     } catch (e) {
-      if (mounted) setState(() {
-        isCheckingMembership = false;
-        membershipError = e.toString().replaceFirst('Exception: ', '');
-      });
+      if (mounted) {
+        setState(() {
+          isCheckingMembership = false;
+          membershipError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
     }
   }
 
