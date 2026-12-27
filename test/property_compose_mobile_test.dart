@@ -29,15 +29,19 @@ void main() {
       'bedrooms':2,'bathrooms':1,'area':1000,'area_type':'Sq.Ft',
     })));
     expect(find.text('Step 1 of 5'),findsOneWidget);
+    expect(tester.takeException(),isNull,reason:'Type screen must fit 320px');
     await tester.tap(find.text('Continue'));await tester.pumpAndSettle();
     expect(find.text('Step 2 of 5'),findsOneWidget);
+    expect(tester.takeException(),isNull,reason:'Location screen must fit 320px');
     expect(find.text('Minimum price *'),findsNothing);
     await tester.tap(find.text('Continue'));await tester.pumpAndSettle();
     expect(find.text('Step 3 of 5'),findsOneWidget);
+    expect(tester.takeException(),isNull,reason:'Budget screen must fit 320px');
     expect(find.text('Minimum price *'),findsOneWidget);
     expect(find.text('Bathrooms'),findsNothing);
     await tester.tap(find.text('Continue'));await tester.pumpAndSettle();
     expect(find.text('Step 4 of 5'),findsOneWidget);
+    expect(tester.takeException(),isNull,reason:'Specifications screen must fit 320px');
     expect(find.text('Bathrooms'),findsOneWidget);
     expect(find.text('Furnishing'),findsOneWidget);
     await tester.tap(find.text('Continue'));await tester.pumpAndSettle();

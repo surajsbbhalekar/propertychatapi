@@ -437,7 +437,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
       Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[const Text('Price unit'),SegmentedButton<String>(segments:const [ButtonSegment(value:'lakh',label:Text('₹ Lakh')),ButtonSegment(value:'crore',label:Text('₹ Cr'))],selected:{unit},showSelectedIcon:false,onSelectionChanged:busy?null:(v){setState((){final old=multiplier;unit=v.first;for(final k in ['price','price_max']){final n=double.tryParse(field(k).text);if(n!=null&&n.isFinite)field(k).text=(n*old/multiplier).toString();}});})]),
       pair(input('price','Minimum price *',number:true,requiredField:true,hint:unit=='lakh'?'45':'0.45'),input('price_max','Maximum price',number:true,hint:unit=='lakh'?'60':'0.60')),
       RangeSlider(values:RangeValues(start,end),max:cap,labels:RangeLabels(label(start),label(end)),onChanged:busy?null:(v)=>setState((){field('price').text=from(v.start).isEmpty?'0':from(v.start);field('price_max').text=from(v.end).isEmpty?'0':from(v.end);})),
-      Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(label(start)),Text(high==null?'Fixed price / no max':label(end))]),
+      Wrap(spacing:16,runSpacing:8,children:[Text('From: ${label(start)}'),Text(high==null?'Fixed price / no maximum':'Up to: ${label(end)}')]),
       Text('Leave maximum blank for a fixed asking price.',style:Theme.of(context).textTheme.bodySmall),
       if(transaction=='lease')... [choice('price_type','Lease payment basis',{'Monthly':'Monthly','Total':'Total amount'})],
     ]);
