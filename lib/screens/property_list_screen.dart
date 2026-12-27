@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../ui/spot_mobile.dart';
+import '../ui/chat_media.dart';
+import '../model/chat_attachment.dart';
 import '../ui/spot_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
@@ -42,6 +44,9 @@ class PropertyListScreen extends StatefulWidget {
 class _PropertyListScreenState extends State<PropertyListScreen> {
   final ScrollController _scrollController = ScrollController();
   final _input = TextEditingController();
+  final _mediaService=ChatService();
+  ChatAttachmentDraft? _attachment, _sendAttachment;
+  bool _picking=false;
   final _items = <Map<String,dynamic>>[];
   Timer? _timer;
   String? _cursor, _error, _sendId, _sendText;
@@ -277,14 +282,31 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     finally{if(mounted)setState(()=>_loading=false);}
   }
   String _uuid(){final random=Random.secure();final bytes=List.generate(16,(_)=>random.nextInt(256));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;final h=bytes.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
+  Future<void> _pickAttachment()async{
+    if(!isMember||_picking||_sending)return;
+    _picking=true;
+    try{
+      final draft=await chooseChatAttachment(context);
+      if(mounted&&draft!=null)setState(()=>_attachment=draft);
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e is FormatException?e.message:'Could not select attachment. Try again.')));
+    }finally{_picking=false;}
+  }
   Future<void> _send() async {
-    final text=_input.text.trim();if(text.isEmpty||_sending)return;
-    if(_sendText!=text){_sendId=_uuid();_sendText=text;}
+    final text=_input.text.trim(),draft=_attachment;
+    if((text.isEmpty&&draft==null)||_sending||!isMember)return;
+    if(_sendText!=text||_sendAttachment!=draft||_sendId==null){_sendId=_uuid();_sendText=text;_sendAttachment=draft;}
     setState(()=>_sending=true);
     try {
-      final raw=await _request('groups/$groupId/messages',data:{'message':text,'client_message_id':_sendId});
+      final raw=await _mediaService.sendTo(widget.token,'groups',groupId,text,_sendId!,attachment:draft);
       if(!mounted)return;
-      setState((){final row=Map<String,dynamic>.from(raw['data'] as Map);_items.removeWhere((r)=>_key(r)==_key(row));_items.insert(0,row);if(_input.text.trim()==text)_input.clear();_sendId=null;_sendText=null;});
+      setState((){
+        final row=Map<String,dynamic>.from(raw['data'] as Map);
+        _items.removeWhere((r)=>_key(r)==_key(row));_items.insert(0,row);
+        if(_input.text.trim()==text)_input.clear();
+        if(_attachment==draft)_attachment=null;
+        _sendId=null;_sendText=null;_sendAttachment=null;
+      });
       if(_scrollController.hasClients)_scrollController.animateTo(0,duration:const Duration(milliseconds:200),curve:Curves.easeOut);
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Message not sent. Tap send to retry. ${e.toString()}')));}
     finally{if(mounted)setState(()=>_sending=false);}
@@ -298,8 +320,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     if(id==null)return;
     final inquiry=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>PropertyDetailScreen(
       propertyId:id,token:widget.token,showInquiry:!mine&&myId!=null)));
-    if(mounted&&inquiry==true)await _inquiry(property);
-    else if(mounted&&mine)await _refresh(); // A detail-screen location edit may have changed the post.
+    if(mounted&&inquiry==true){await _inquiry(property);}
+    else if(mounted&&mine){await _refresh();} // A detail-screen location edit may have changed the post.
   }
   Future<void> _inquiry(Map<String,dynamic> property) async {
     if(myId==null)return;
@@ -359,13 +381,18 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
             ]),
           ]))));
         }
+        final media=ChatAttachment.fromJson(p['attachment']);
+        final messageId=int.tryParse(row['id']?.toString()??'');
         return dated(SpotMessageBubble(message: p['message']?.toString() ?? '', mine: mine, time: time,
+          media:media==null||messageId==null?null:ChatMediaBubble(key:ValueKey('group:$groupId:$messageId'),attachment:media,
+            load:()=>_mediaService.fetchAttachment(widget.token,'groups',groupId,messageId,media)),
           sender: mine ? null : p['sender']?['name']?.toString() ?? 'Member'));
       })),
-      SpotChatComposer(controller: _input, onSend: _send, sending: _sending, onAddProperty: isOwner ? () => _compose() : null),
+      SpotChatComposer(controller: _input, onSend: _send, sending: _sending, onAddProperty: isOwner ? () => _compose() : null,
+        onAttach:_pickAttachment,attachment:_attachment,onRemoveAttachment:()=>setState(()=>_attachment=null)),
     ])));
   }
-  @override void dispose(){_timer?.cancel();_input.dispose();_scrollController.dispose();super.dispose();}
+  @override void dispose(){_timer?.cancel();_mediaService.client.close();_input.dispose();_scrollController.dispose();super.dispose();}
   Widget _buildJoinView() {
     final scheme = Theme.of(context).colorScheme;
     final restricted = isRestricted;

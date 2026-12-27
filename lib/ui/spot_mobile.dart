@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../model/chat_attachment.dart';
+import 'chat_media.dart';
 
 /// A single-column app viewport on every target, including a wide Flutter Web
 /// debug window. The separate Next.js frontend owns the desktop workspace.
@@ -144,12 +147,34 @@ class SpotMobileThreadTile extends StatelessWidget {
 
 class SpotChatComposer extends StatelessWidget {
   const SpotChatComposer({super.key, required this.controller, required this.onSend,
-    this.onChanged, this.onAddProperty, this.enabled = true, this.sending = false});
+    this.onChanged, this.onAddProperty, this.onAttach, this.attachment, this.onRemoveAttachment,
+    this.enabled = true, this.sending = false});
   final TextEditingController controller;
   final VoidCallback onSend;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onAddProperty;
+  final VoidCallback? onAddProperty,onAttach,onRemoveAttachment;
+  final ChatAttachmentDraft? attachment;
   final bool enabled, sending;
+
+  bool get canSend=>enabled&&!sending&&(controller.text.trim().isNotEmpty||attachment!=null);
+  void _submit(){
+    final composing=controller.value.composing;
+    if(canSend&&(!composing.isValid||composing.isCollapsed))onSend();
+  }
+
+  // Desktop/web Enter sends; Shift+Enter explicitly inserts a newline.
+  // IME composition must not send uncommitted text.
+  void _newline(){
+    if(!enabled||sending)return;
+    final value=controller.value,selection=value.selection;
+    if(value.composing.isValid&&!value.composing.isCollapsed)return;
+    final start=selection.isValid?selection.start:value.text.length;
+    final end=selection.isValid?selection.end:value.text.length;
+    if(value.text.length-(end-start)>=4000)return;
+    final text=value.text.replaceRange(start,end,'\n');
+    controller.value=TextEditingValue(text:text,selection:TextSelection.collapsed(offset:start+1));
+    onChanged?.call(text);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -157,41 +182,57 @@ class SpotChatComposer extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.surface,
         border: Border(top: BorderSide(color: colors.outlineVariant))),
-      child: Padding(padding: const EdgeInsets.fromLTRB(10, 9, 10, 9), child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: DecoratedBox(
-            decoration: BoxDecoration(color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(21)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (onAddProperty != null)
-                IconButton(tooltip: 'Add property', onPressed: enabled ? onAddProperty : null,
-                  icon: Icon(Icons.add_home_outlined, color: colors.primary)),
-              Expanded(child: TextField(
-                controller: controller, enabled: enabled, onChanged: onChanged,
-                key: const ValueKey('mobile-message-input'),
-                keyboardType: TextInputType.multiline, textInputAction: TextInputAction.newline,
-                textCapitalization: TextCapitalization.sentences, maxLength: 4000, minLines: 1, maxLines: 5,
-                decoration: const InputDecoration(
-                  hintText: 'Message', counterText: '', filled: false,
-                  border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                ),
-              )),
-            ]),
-          )),
-          const SizedBox(width: 8),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: controller,
-            builder: (context, value, child) => SizedBox(width: 48, height: 48, child: IconButton.filled(
-              tooltip: 'Send message',
-              onPressed: enabled && !sending && value.text.trim().isNotEmpty ? onSend : null,
-              style: IconButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-              icon: sending ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2)) :
-                const Icon(Icons.send_rounded, size: 21),
+      child: Padding(padding: const EdgeInsets.fromLTRB(10, 9, 10, 9), child: Column(
+        mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          if(attachment!=null)...[
+            ChatAttachmentPreview(draft:attachment!,onRemove:sending?null:onRemoveAttachment),
+            const SizedBox(height:8),
+          ],
+          Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
+            Expanded(child: DecoratedBox(
+              decoration: BoxDecoration(color: colors.surfaceContainerHighest,borderRadius: BorderRadius.circular(21)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                if (onAddProperty != null)
+                  IconButton(tooltip: 'Add property', onPressed: enabled&&!sending ? onAddProperty : null,
+                    icon: Icon(Icons.add_home_outlined, color: colors.primary)),
+                if(onAttach!=null)
+                  IconButton(tooltip:'Attach PDF or image',onPressed:enabled&&!sending?onAttach:null,
+                    icon:Icon(Icons.attach_file,color:colors.primary)),
+                Expanded(child:CallbackShortcuts(
+                  bindings:{
+                    const SingleActivator(LogicalKeyboardKey.enter,includeRepeats:false):_submit,
+                    const SingleActivator(LogicalKeyboardKey.numpadEnter,includeRepeats:false):_submit,
+                    const SingleActivator(LogicalKeyboardKey.enter,shift:true,includeRepeats:false):_newline,
+                    const SingleActivator(LogicalKeyboardKey.numpadEnter,shift:true,includeRepeats:false):_newline,
+                  },
+                  child:TextField(
+                    controller: controller, enabled: enabled, onChanged: onChanged,
+                    key: const ValueKey('mobile-message-input'),
+                    keyboardType: TextInputType.multiline, textInputAction: TextInputAction.send,
+                    onSubmitted:(_)=>_submit(),
+                    textCapitalization: TextCapitalization.sentences, maxLength: 4000, minLines: 1, maxLines: 5,
+                    decoration: InputDecoration(
+                      hintText: attachment==null?'Message':'Add a caption', counterText: '', filled: false,
+                      border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    ),
+                  ),
+                )),
+              ]),
             )),
-          ),
+            const SizedBox(width: 8),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, child) => SizedBox(width: 48, height: 48, child: IconButton.filled(
+                tooltip: 'Send message',
+                onPressed: canSend ? _submit : null,
+                style: IconButton.styleFrom(backgroundColor: colors.primary, foregroundColor: colors.onPrimary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                icon: sending ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2)) :
+                  const Icon(Icons.send_rounded, size: 21),
+              )),
+            ),
+          ]),
         ],
       )),
     );
@@ -200,13 +241,14 @@ class SpotChatComposer extends StatelessWidget {
 
 class SpotMessageBubble extends StatelessWidget {
   const SpotMessageBubble({super.key, required this.message, required this.mine, required this.time,
-    this.sender, this.deliveryIcon, this.deliveryColor, this.onRetry, this.sending = false});
+    this.sender, this.deliveryIcon, this.deliveryColor, this.onRetry, this.sending = false,this.media});
   final String message, time;
   final String? sender;
   final bool mine, sending;
   final IconData? deliveryIcon;
   final Color? deliveryColor;
   final VoidCallback? onRetry;
+  final Widget? media;
 
   @override
   Widget build(BuildContext context) {
@@ -226,7 +268,8 @@ class SpotMessageBubble extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
             if (sender != null) Padding(padding: const EdgeInsets.only(bottom: 4),
               child: Text(sender!, style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700, fontSize: 12))),
-            SelectableText(message, style: TextStyle(color: colors.onSurface, fontSize: 15, height: 1.35)),
+            if(media!=null)media!,
+            if(message.isNotEmpty)SelectableText(message, style: TextStyle(color: colors.onSurface, fontSize: 15, height: 1.35)),
             if (time.isNotEmpty || sending || deliveryIcon != null) Padding(padding: const EdgeInsets.only(top: 5),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(sending ? 'Sending…' : time, style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),

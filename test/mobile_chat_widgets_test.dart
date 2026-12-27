@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'dart:typed_data';
+import 'package:spot365/model/chat_attachment.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spot365/ui/spot_mobile.dart';
 import 'package:spot365/ui/spot_theme.dart';
@@ -77,6 +80,44 @@ void main() {
     await tester.tap(sendButton);
     expect(sent, 'Hello from mobile');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Enter and keyboard Send submit, while Shift+Enter inserts a newline', (tester) async {
+    final controller=TextEditingController();
+    addTearDown(controller.dispose);
+    final sent=<String>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(bottomNavigationBar:SpotChatComposer(
+      controller:controller,onSend:(){sent.add(controller.text);controller.clear();},
+    ))));
+    final field=find.byKey(const ValueKey('mobile-message-input'));
+    await tester.enterText(field,'first');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);await tester.pump();
+    expect(sent,['first']);
+    await tester.enterText(field,'second');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);await tester.pump();
+    expect(controller.text,'second\n');
+    expect(sent.length,1);
+    await tester.testTextInput.receiveAction(TextInputAction.send);await tester.pump();
+    expect(sent,['first','second\n']);
+  });
+
+  testWidgets('attachment-only composer can send PDF with empty caption', (tester) async {
+    final controller=TextEditingController();
+    addTearDown(controller.dispose);
+    final draft=ChatAttachmentDraft.create('brochure.pdf',Uint8List.fromList([37,80,68,70,45]));
+    var sent=0,attached=0;
+    await tester.binding.setSurfaceSize(const Size(320,640));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home:Scaffold(bottomNavigationBar:SpotChatComposer(
+      controller:controller,onSend:()=>sent++,attachment:draft,onAttach:()=>attached++,
+      onAddProperty:(){},onRemoveAttachment:(){},
+    ))));
+    expect(find.text('brochure.pdf'),findsOneWidget);
+    await tester.tap(find.byTooltip('Attach PDF or image'));expect(attached,1);
+    await tester.tap(find.byTooltip('Send message'));expect(sent,1);
+    expect(tester.takeException(),isNull);
   });
 
   testWidgets('inbox uses the dedicated mobile UI instead of the desktop pane', (tester) async {

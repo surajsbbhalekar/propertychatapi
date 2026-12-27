@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../ui/spot_mobile.dart';
+import '../ui/chat_media.dart';
+import '../model/chat_attachment.dart';
 import '../ui/spot_theme.dart';
 import '../services/chat_push_service.dart';
 import 'package:provider/provider.dart';
@@ -22,7 +24,8 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
   final scroll = ScrollController();
   late final ChatProvider chat;
   StreamSubscription<int>? _push;
-  bool ready = false;
+  bool ready = false, _sending=false, _picking=false;
+  ChatAttachmentDraft? _attachment;
   String? error;
   Map<String, dynamic>? _property;
   @override void initState() {
@@ -60,12 +63,25 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
     scroll.dispose();
     super.dispose();
   }
+  Future<void> _pickAttachment()async {
+    if(!ready||_picking||_sending)return;
+    _picking=true;
+    try{
+      final draft=await chooseChatAttachment(context);
+      if(mounted&&draft!=null)setState(()=>_attachment=draft);
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e is FormatException?e.message:'Could not select attachment. Try again.')));
+    }finally{_picking=false;}
+  }
+
   Future<void> _send() async {
-    final text = input.text.trim();
-    if (!ready || text.isEmpty) return;
+    final text = input.text.trim(),draft=_attachment;
+    if (!ready || _sending || (text.isEmpty&&draft==null)) return;
+    setState((){_sending=true;_attachment=null;});
     input.clear();
     chat.textChanged('');
-    await chat.send(text, widget.myId, '');
+    try {await chat.send(text, widget.myId, '',attachment:draft);}
+    finally{if(mounted)setState(()=>_sending=false);}
   }
 
   void _showProperty() {
@@ -133,6 +149,10 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
             return Column(children: [
               if (date != null && !SpotConversationDate.sameDay(date, previous)) SpotConversationDate(date: date),
               SpotMessageBubble(message: message.message, mine: message.isMine,
+                media: message.attachment==null?null:ChatMediaBubble(
+                  key:ValueKey('private:${message.id??message.clientMessageId}'),attachment:message.attachment!,
+                  draft:provider.pendingAttachment(message),load:message.id==null?null:()=>provider.service.fetchAttachment(
+                    widget.token,'conversations',widget.conversationId,message.id!,message.attachment!)),
                 time: date == null ? '' : TimeOfDay.fromDateTime(date.toLocal()).format(context),
                 sending: message.state == 'sending',
                 onRetry: message.state == 'failed' ? () => provider.retry(message) : null,
@@ -143,7 +163,8 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
             ]);
           },
         ))),
-        SpotChatComposer(controller: input, onChanged: chat.textChanged, enabled: ready, onSend: _send),
+        SpotChatComposer(controller: input, onChanged: chat.textChanged, enabled: ready, onSend: _send,
+          sending:_sending,onAttach:_pickAttachment,attachment:_attachment,onRemoveAttachment:()=>setState(()=>_attachment=null)),
       ])),
     );
   }
