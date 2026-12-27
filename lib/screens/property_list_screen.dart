@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../ui/spot_mobile.dart';
+import '../ui/spot_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import '../providers/group_provider.dart';
@@ -163,20 +165,25 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       ),
     );
   }
+  bool get _mobile => !widget.embedded && !SpotLayout.desktop(MediaQuery.sizeOf(context).width);
+
   @override
   Widget build(BuildContext context) {
     if (isCheckingMembership) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(appBar: AppBar(title: Text(widget.group['name']?.toString() ?? 'Group')),
+        body: const Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
       appBar:
       AppBar(
         automaticallyImplyLeading: !widget.embedded,
+        titleSpacing: _mobile ? 0 : null,
+        toolbarHeight: _mobile ? 62 : null,
         title: Row(children:[const CircleAvatar(child:Icon(Icons.groups_outlined)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.group['name']?.toString() ?? 'Group',overflow:TextOverflow.ellipsis),Text('${widget.group['members_count'] ?? 0} members · Property group',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall)]))]),
         actions: [
           if (widget.embedded) IconButton(tooltip: 'Close group', onPressed: widget.onClose, icon: const Icon(Icons.close)),
-          if (isOwner && isMember) IconButton(tooltip: 'Add property', onPressed: () => _compose(), icon: const Icon(Icons.add_home_outlined)),
+          if (isOwner && isMember && !_mobile) IconButton(tooltip: 'Add property', onPressed: () => _compose(), icon: const Icon(Icons.add_home_outlined)),
           if (isOwner)
             PopupMenuButton<String>(tooltip: 'Group actions', onSelected: (value) async {
               if (value == 'delete') _confirmDeleteGroup(context);
@@ -271,18 +278,23 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   Widget _buildPropertyList(){
     final dark=Theme.of(context).brightness==Brightness.dark;
     final colors=Theme.of(context).colorScheme;
-    return ColoredBox(color:dark?const Color(0xff111e19):const Color(0xffeef5ef),child:SafeArea(top:false,child:Column(children:[
+    return ColoredBox(color:SpotTheme.wall(context),child:SafeArea(top:false,child:Column(children:[
       if(_error!=null)ListTile(title:Text(_error!),trailing:TextButton(onPressed:()=>_refresh(),child:const Text('Retry'))),
       if(_loading&&!_loaded)const LinearProgressIndicator(),
-      Expanded(child:_items.isEmpty?Center(child:Text(_loaded?'No messages yet. Start the conversation.':'')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.all(12),itemCount:_items.length+1,itemBuilder:(context,i){
+      Expanded(child:_items.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(26),child:Text(_loaded?'No messages yet. Start the conversation.':'',textAlign:TextAlign.center))):ListView.builder(controller:_scrollController,reverse:true,padding:EdgeInsets.all(_mobile?10:12),itemCount:_items.length+1,itemBuilder:(context,i){
         if(i==_items.length)return _cursor==null?const SizedBox.shrink():Center(child:TextButton(onPressed:_loading?null:()=>_refresh(older:true),child:const Text('Load older messages')));
         final row=_items[i];
         final p=Map<String,dynamic>.from(row['data'] as Map);
         final date=DateTime.tryParse(row['created_at']?.toString()??'');
         final time=date==null?'':TimeOfDay.fromDateTime(date.toLocal()).format(context);
         final mine=p['is_mine']==true||(myId!=null&&p['user_id']?.toString()==myId.toString());
+        final previousDate = i+1 < _items.length ? DateTime.tryParse(_items[i+1]['created_at']?.toString() ?? '') : null;
+        Widget dated(Widget child) {
+          if (!_mobile || date == null || SpotConversationDate.sameDay(date, previousDate)) return child;
+          return Column(children: [SpotConversationDate(date: date), child]);
+        }
         if(row['type']=='property'){
-          return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:430),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          return dated(Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:ConstrainedBox(constraints:BoxConstraints(maxWidth:_mobile?min(430.0,MediaQuery.sizeOf(context).width*.92):430),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Padding(padding:const EdgeInsets.fromLTRB(6,10,6,4),child:Text(mine?'You':p['owner']?['name']?.toString()??'Property owner',style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600))),
             SpotPropertyCard(key:ValueKey(_key(row)),property:p),
             Wrap(spacing:4,children:[
@@ -290,8 +302,10 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
               else ...[FilledButton.tonalIcon(onPressed:myId==null?null:()=>_inquiry(p),icon:const Icon(Icons.chat_outlined),label:const Text('Private inquiry')),IconButton(onPressed:()=>_save(p),icon:Icon(p['is_liked']==1||p['is_liked']==true?Icons.favorite:Icons.favorite_border),tooltip:'Wishlist')],
               Padding(padding:const EdgeInsets.all(12),child:Text(time,style:Theme.of(context).textTheme.labelSmall)),
             ]),
-          ])));
+          ]))));
         }
+        if (_mobile) return dated(SpotMessageBubble(message: p['message']?.toString() ?? '', mine: mine, time: time,
+          sender: mine ? null : p['sender']?['name']?.toString() ?? 'Member'));
         return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(
           constraints:BoxConstraints(maxWidth:min(430.0,MediaQuery.sizeOf(context).width*.82)),margin:const EdgeInsets.symmetric(vertical:4),padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),
           decoration:BoxDecoration(color:mine?(dark?const Color(0xff265640):const Color(0xffd9f4e5)):colors.surface,borderRadius:BorderRadius.circular(14)),
@@ -301,7 +315,8 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
             Align(alignment:Alignment.centerRight,widthFactor:1,child:Text(time,style:Theme.of(context).textTheme.labelSmall)),
           ])));
       })),
-      Container(color:colors.surface,padding:const EdgeInsets.all(8),child:Row(children:[
+      if (_mobile) SpotChatComposer(controller: _input, onSend: _send, sending: _sending, onAddProperty: isOwner ? () => _compose() : null)
+      else Container(color:colors.surface,padding:const EdgeInsets.all(8),child:Row(children:[
         if (isOwner) IconButton(tooltip:'Add property',onPressed:()=>_compose(),icon:const Icon(Icons.add_home_outlined)),
         Expanded(child:TextField(controller:_input,maxLength:4000,minLines:1,maxLines:4,decoration:InputDecoration(hintText:'Type a message…',counterText:'',filled:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none)))),
         const SizedBox(width:6),IconButton.filled(onPressed:_sending?null:_send,tooltip:'Send message',style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white),icon:const Icon(Icons.send_rounded)),

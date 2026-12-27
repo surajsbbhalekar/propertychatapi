@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../ui/spot_mobile.dart';
+import '../ui/spot_theme.dart';
 import '../services/chat_push_service.dart';
 import 'package:provider/provider.dart';
 import '../providers/chat_provider.dart';
@@ -59,15 +61,65 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
     scroll.dispose();
     super.dispose();
   }
+  Future<void> _send() async {
+    final text = input.text.trim();
+    if (!ready || text.isEmpty) return;
+    input.clear();
+    chat.textChanged('');
+    await chat.send(text, widget.myId, '');
+  }
+
+  void _showProperty() {
+    showModalBottomSheet<void>(
+      context: context, showDragHandle: true, isScrollControlled: true,
+      builder: (context) => SafeArea(child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .78),
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), children: [
+          Text('Property inquiry', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          SpotPropertyCard(property: _property, fallbackTitle: widget.propertyTitle),
+          if (_property == null) const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('Property details are currently unavailable.')),
+          if (_property != null)
+            for (final entry in {'Floor':'floor_number', 'Total floors':'total_floors', 'Furnishing':'furnishing', 'Kitchens':'kitchens', 'Balconies':'balconies', 'Description':'description'}.entries)
+              if (_property![entry.value] != null && _property![entry.value].toString().isNotEmpty)
+                ListTile(contentPadding: EdgeInsets.zero, title: Text(entry.key),
+                  subtitle: Text(_property![entry.value].toString().replaceAll('_', ' '))),
+        ]),
+      )),
+    );
+  }
+
+  Widget _propertyContext() {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(color: scheme.surface, child: InkWell(
+      onTap: _showProperty,
+      child: Padding(padding: const EdgeInsets.fromLTRB(14, 9, 12, 9), child: Row(children: [
+        Container(width: 36, height: 36,
+          decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(9)),
+          child: Icon(Icons.apartment_outlined, color: scheme.onPrimaryContainer, size: 21)),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_property?['title']?.toString() ?? widget.propertyTitle ?? 'Property inquiry',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          Text('View property', style: TextStyle(fontSize: 11, color: scheme.primary)),
+        ])),
+        Icon(Icons.keyboard_arrow_up_rounded, color: scheme.primary),
+      ])),
+    ));
+  }
+
   @override Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
-    final wide = MediaQuery.sizeOf(context).width >= (widget.embedded ? 1240 : 850);
+    final mobile = !widget.embedded && !SpotLayout.desktop(MediaQuery.sizeOf(context).width);
+    final wide = !mobile && MediaQuery.sizeOf(context).width >= (widget.embedded ? 1240 : 850);
     return Scaffold(
-      backgroundColor: dark ? const Color(0xff111e19) : const Color(0xffeef5ef),
+      backgroundColor: SpotTheme.wall(context),
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embedded,
         titleSpacing: widget.embedded ? 16 : 0,
+        toolbarHeight: mobile ? 62 : null,
         actions: [if (widget.embedded) IconButton(tooltip: 'Close conversation', onPressed: widget.onClose, icon: const Icon(Icons.close))],
         title: Consumer<ChatProvider>(builder: (_, provider, __) => Row(children: [
           CircleAvatar(backgroundColor: scheme.primaryContainer, child: Text(widget.userName.isEmpty ? '?' : widget.userName.substring(0, 1).toUpperCase(), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
@@ -79,10 +131,11 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
         ])), backgroundColor: scheme.surface,
       ),
       body: SafeArea(top: false, child: Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:Column(children: [
+        if (mobile) ...[_propertyContext(), Divider(height: 1, color: scheme.outlineVariant)],
         if (error != null) ListTile(title: Text(error!), trailing: TextButton(onPressed: _open, child: const Text('Retry'))),
         if (!ready && error == null) const LinearProgressIndicator(),
         Expanded(child: Consumer<ChatProvider>(builder: (_, provider, __) => ListView.builder(
-          controller: scroll, padding: const EdgeInsets.all(12), itemCount: ready ? provider.messages.length + 2 : 0,
+          controller: scroll, padding: EdgeInsets.all(mobile ? 10 : 12), itemCount: ready ? provider.messages.length + (mobile ? 1 : 2) : 0,
           reverse: true,
           itemBuilder: (_, index) {
             if (index == provider.messages.length + 1) {
@@ -90,6 +143,20 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
             }
             if (index == provider.messages.length) return provider.olderCursor == null ? const SizedBox.shrink() : Center(child: TextButton(onPressed: () async { try { await provider.loadOlder(); } catch (_) {} }, child: const Text('Load older messages')));
             final message = provider.messages[provider.messages.length - 1 - index];
+            if (mobile) {
+              final messageIndex = provider.messages.length - 1 - index;
+              final previous = messageIndex > 0 ? provider.messages[messageIndex - 1].createdAt : null;
+              final date = message.createdAt;
+              return Column(children: [
+                if (date != null && !SpotConversationDate.sameDay(date, previous)) SpotConversationDate(date: date),
+                SpotMessageBubble(message: message.message, mine: message.isMine,
+                  time: date == null ? '' : TimeOfDay.fromDateTime(date.toLocal()).format(context),
+                  sending: message.state == 'sending', onRetry: message.state == 'failed' ? () => provider.retry(message) : null,
+                  deliveryIcon: message.isMine && message.state == 'sent' ? (message.deliveredAt != null || message.readAt != null ? Icons.done_all : Icons.done) : null,
+                  deliveryColor: message.readAt != null ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ]);
+            }
             final bubble = message.isMine ? (dark ? const Color(0xff265640) : const Color(0xffd9f4e5)) : scheme.surface;
             return Align(alignment: message.isMine ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(constraints: BoxConstraints(maxWidth: wide ? 480 : MediaQuery.sizeOf(context).width * .82), margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: bubble, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(message.isMine ? 16 : 4), bottomRight: Radius.circular(message.isMine ? 4 : 16))),
@@ -101,16 +168,11 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
                 ])));
           },
         ))),
-        Container(color: scheme.surface, padding: const EdgeInsets.all(8), child: Row(children: [
+        if (mobile) SpotChatComposer(controller: input, onChanged: chat.textChanged, enabled: ready, onSend: _send)
+        else Container(color: scheme.surface, padding: const EdgeInsets.all(8), child: Row(children: [
           Expanded(child: TextField(controller: input, onChanged: chat.textChanged, enabled: ready, maxLength: 4000, decoration: InputDecoration(hintText: 'Type a message…', counterText: '', filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
           const SizedBox(width: 6),
-          IconButton.filled(tooltip: 'Send message', style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white), onPressed: !ready ? null : () async {
-            final text = input.text.trim();
-            if (text.isEmpty) return;
-            input.clear();
-            chat.textChanged('');
-            await chat.send(text, widget.myId, '');
-          }, icon: const Icon(Icons.send_rounded)),
+          IconButton.filled(tooltip: 'Send message', style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white), onPressed: !ready ? null : _send, icon: const Icon(Icons.send_rounded)),
         ])),
       ])), if(wide)...[VerticalDivider(width:1,color:scheme.outlineVariant),SizedBox(width:310,child:ColoredBox(color:scheme.surface,child:ListView(padding:const EdgeInsets.all(16),children:[Row(children:[Icon(Icons.apartment,color:scheme.primary),const SizedBox(width:8),Text('Property',style:Theme.of(context).textTheme.titleLarge)]),const SizedBox(height:16),SpotPropertyCard(property:_property,fallbackTitle:widget.propertyTitle),if(_property!=null)...[for(final entry in {'Floor':'floor_number','Total floors':'total_floors','Furnishing':'furnishing','Kitchens':'kitchens','Balconies':'balconies','Description':'description'}.entries) if(_property![entry.value]!=null && _property![entry.value].toString().isNotEmpty) ListTile(contentPadding:EdgeInsets.zero,title:Text(entry.key,style:Theme.of(context).textTheme.labelMedium),subtitle:Text(_property![entry.value].toString().replaceAll('_',' '))),]])))],])),
     );

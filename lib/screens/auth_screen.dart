@@ -8,6 +8,7 @@ import '../providers/theme_provider.dart';
 import '../services/api_urls.dart';
 import 'qa_login_panel.dart';
 import '../ui/spot_theme.dart';
+import '../ui/spot_mobile.dart';
 import 'main_home_tabs.dart';
 import 'google_web_login_stub.dart'
     if (dart.library.js_interop) 'google_web_login.dart';
@@ -32,8 +33,10 @@ class _AuthScreenState extends State<AuthScreen> {
     if (success && context.mounted) await _completeLogin(context);
   }
 
+  bool get _qaAvailable => ApiUrls.qaLoginEnabled && (kIsWeb || defaultTargetPlatform == TargetPlatform.android);
+
   Future<bool> _qaSignIn(String mobile, String password) async {
-    if (!kIsWeb || !ApiUrls.qaLoginEnabled) return false;
+    if (!_qaAvailable) return false;
     final success = await context.read<AuthProvider>().login(context, mobile, password);
     if (success && mounted) await _completeLogin(context);
     return success;
@@ -49,7 +52,21 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       backgroundColor: SpotTheme.wall(context),
       body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
-        final wide = bounds.maxWidth >= 760;
+        final wide = SpotLayout.desktop(bounds.maxWidth);
+        if (!wide) {
+          return ColoredBox(color: scheme.surface, child: Center(child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 80, height: 80, decoration: BoxDecoration(
+                  color: scheme.primaryContainer, borderRadius: BorderRadius.circular(24)),
+                  child: Icon(Icons.home_work_outlined, size: 42, color: scheme.onPrimaryContainer)),
+                const SizedBox(height: 12),
+                _login(context, auth, theme, hindi),
+              ],
+            )),
+          )));
+        }
         return Center(child: SingleChildScrollView(
           padding: EdgeInsets.all(wide ? 32 : 18),
           child: ConstrainedBox(
@@ -114,14 +131,14 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 8),
         Text(hindi ? 'अपनी प्रॉपर्टी कम्युनिटी से जुड़ें।' : 'Connect with your property community.', style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5)),
         const SizedBox(height: 26),
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        if (!_qaAvailable && !kIsWeb && defaultTargetPlatform == TargetPlatform.android)
           SizedBox(height: 50, child: OutlinedButton(
             onPressed: auth.loading ? null : () => _googleSignIn(context),
             child: auth.loading ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) :
               Text(hindi ? 'Google से जारी रखें' : 'Continue with Google', style: const TextStyle(fontWeight: FontWeight.w600)),
           )),
-        if (kIsWeb && ApiUrls.qaLoginEnabled) QaLoginPanel(onLogin: _qaSignIn),
-        if (kIsWeb && !ApiUrls.qaLoginEnabled) GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
+        if (_qaAvailable) QaLoginPanel(onLogin: _qaSignIn),
+        if (kIsWeb && !_qaAvailable) GoogleWebLoginButton(onAuthenticated: () => _completeLogin(context)),
         if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android)
           Text(hindi ? 'Google लॉगिन Android और वेब पर उपलब्ध है।' : 'Google sign-in is available on Android and web.'),
       ]),

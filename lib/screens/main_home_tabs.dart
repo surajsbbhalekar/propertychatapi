@@ -14,6 +14,7 @@ import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/profile_screen.dart';
 import '../providers/theme_provider.dart';
 import '../ui/spot_theme.dart';
+import '../ui/spot_mobile.dart';
 
 
 
@@ -112,12 +113,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     );
   }
 
-  Widget _rail(bool desktop) {
-    if (!desktop) {
-      return ColoredBox(color: SpotTheme.rail, child: SafeArea(
-        top: false, child: Row(children: List.generate(4, (i) => Expanded(child: _destination(i, desktop: false)))),
-      ));
-    }
+  Widget _desktopRail() {
     return SizedBox(width: 86, child: ColoredBox(color: SpotTheme.rail, child: SafeArea(
       child: Column(children: [
         const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Column(children: [
@@ -138,7 +134,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     )));
   }
 
-  Widget _screen() {
+  Widget _screen({required bool desktop}) {
     switch (_selectedIndex) {
       case 2:
         return token.isEmpty ? const Center(child: CircularProgressIndicator()) : AnnouncementsScreen(token: token);
@@ -148,6 +144,7 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
         return ChatInboxScreen(
           key: ValueKey(_selectedIndex),
           groupsOnly: _selectedIndex == 1,
+          mobileLayout: !desktop,
           onCreateGroup: token.isEmpty ? null : () => _showCreateDialog(context, token),
           onAnnouncements: () => _navigate(2),
         );
@@ -157,10 +154,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, bounds) {
-      final desktop = bounds.maxWidth >= 850;
+      final desktop = SpotLayout.desktop(bounds.maxWidth);
       return Scaffold(
-        body: desktop ? Row(children: [_rail(true), Expanded(child: _screen())]) : _screen(),
-        bottomNavigationBar: desktop ? null : _rail(false),
+        body: desktop ? Row(children: [_desktopRail(), Expanded(child: _screen(desktop: true))]) : _screen(desktop: false),
+        bottomNavigationBar: desktop || MediaQuery.viewInsetsOf(context).bottom > 0 ? null : SpotMobileNavigation(selectedIndex: _selectedIndex, onChanged: _navigate),
       );
     });
   }
