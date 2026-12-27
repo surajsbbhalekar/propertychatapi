@@ -22,3 +22,16 @@ flutter run -d chrome --web-port=8080 --dart-define=API_BASE_URL=https://YOUR_AP
 ```
 
 For controlled LAN debug with disposable test accounts only, the existing `--dart-define=ALLOW_LOCAL_GOOGLE_HTTP=true` opt-in permits the exact configured LAN API origin. Do not use it for real accounts or production; use HTTPS instead. Google Web login uses the official SDK button and browser event stream, then stores only the Laravel session token in the existing app session storage. Browser sessions expire after 12 hours. Test a new Google account, repeat login, legacy-email collision, blocked user, logout, canceled login and a real Chrome run. Regenerate pubspec.lock with the installed Flutter SDK (the baseline lock was already stale).
+
+## Local two-user QA without Google
+
+Run `php artisan spot365:qa-users` once in the matching Laravel repository, using an isolated local development database with APP_ENV=local and APP_DEBUG=true. It creates two distinct accounts with generated passwords. Keep credentials local.
+
+```cmd
+flutter pub get
+flutter run -d web-server --web-port=8080 --dart-define=API_BASE_URL=http://192.168.1.6:8000/api --dart-define=APP_BASE_URL=http://192.168.1.6:8000 --dart-define=SPOT365_QA_LOGIN=true
+```
+
+Open `http://localhost:8080` in regular Chrome and an independent incognito/profile window. Choose QA User 1 in the first and QA User 2 in the second; enter each generated password once. Normal Flutter sessions and Laravel permissions are used, not fake authentication. Accounts start without precreated group memberships. Create a group, request/join/approve as applicable, and test messages with the independent users.
+
+The panel is available only in web debug builds with explicit opt-in and the exact existing LAN API origin. It replaces the Google button only in that QA mode. Never use real credentials or a production database for this HTTP-only development mode. Omit SPOT365_QA_LOGIN to restore the normal Google sign-in screen.
