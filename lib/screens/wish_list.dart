@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/property_provider.dart';
-import 'package:spot365/services/api_urls.dart';
+import 'enquiry_chatbox.dart';
+import '../ui/spot_theme.dart';
 
 class WishlistScreen extends StatefulWidget {
 
@@ -30,227 +31,64 @@ String? token;
     setState(() => token = savedToken);
     await context.read<PropertyProvider>().fetchMyWishlist(savedToken);
   }
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FE),
-      appBar: AppBar(
-        title: const Text("My Wishlist", style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
-      ),
-      body: _buildPropertyList(),
-    );
-  }
-
-  Widget _buildPropertyList() {
-    return Consumer<PropertyProvider>(
-      builder: (context, provider, child) {
-        // Yahan 'wishlistProperties' use karein taaki main list kharab na ho
-        final items = provider.wishlistProperties;
-
-        if (provider.isLoading && items.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
-        }
-
-        if (items.isEmpty) {
-          return const Center(
-            child: Text("No liked properties yet!", style: TextStyle(color: Colors.grey)),
-          );
-        }
-
-        return ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.only(top: 10),
-          itemCount: items.length + (provider.isLoading ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index == items.length) {
-              return const Padding(
-                padding: EdgeInsets.all(8.0),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-
-            final property = items[index];
-            return
-
-              buildPropertyPostCard(
-              context: context,
-              property: property,
-
-              onDelete: (selectedProperty) {
-                provider.removeFromWishlist(token!, property['id']);
-
+      backgroundColor: SpotTheme.wall(context),
+      appBar: AppBar(title: const Text('My wishlist')),
+      body: SafeArea(child: Column(children: [
+        Container(color: scheme.surface, padding: const EdgeInsets.all(14),
+          child: TextField(controller: _search, onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(hintText: 'Search saved properties', prefixIcon: Icon(Icons.search)))),
+        Expanded(child: Consumer<PropertyProvider>(builder: (context, provider, _) {
+          final query = _search.text.trim().toLowerCase();
+          final items = provider.wishlistProperties.where((p) =>
+            '${p['title'] ?? ''} ${p['address'] ?? ''} ${p['city'] ?? ''} ${p['locality'] ?? ''}'.toLowerCase().contains(query)).toList();
+          if (provider.isLoading && items.isEmpty) return const Center(child: CircularProgressIndicator());
+          if (items.isEmpty) return Center(child: Text(query.isEmpty ? 'No saved properties.' : 'No matching properties.', style: TextStyle(color: scheme.onSurfaceVariant)));
+          return LayoutBuilder(builder: (context, bounds) {
+            final columns = bounds.maxWidth >= 1000 ? 3 : bounds.maxWidth >= 650 ? 2 : 1;
+            return RefreshIndicator(onRefresh: _initData, child: ListView.builder(
+              controller: _scrollController, physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(12),
+              itemCount: (items.length / columns).ceil(),
+              itemBuilder: (context, index) {
+                final chunk = items.skip(index * columns).take(columns).toList();
+                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final p in chunk) Expanded(child: Padding(
+                    padding: const EdgeInsets.all(6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      SpotPropertyCard(key: ValueKey(p['id']), property: _normalize(p)),
+                      Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                        onPressed: token == null ? null : () => provider.removeFromWishlist(token!, p['id']),
+                        icon: const Icon(Icons.favorite), label: const Text('Remove from wishlist'))),
+                    ]),
+                  )),
+                  for (var i = chunk.length; i < columns; i++) const Expanded(child: SizedBox()),
+                ]);
               },
-            );
-          },
-        );
-      },
+            ));
+          });
+        })),
+      ])),
     );
   }
-   Widget buildPropertyPostCard({
-    required BuildContext context,
-    required dynamic property,
-    required Function(dynamic) onDelete, // Wishlist se hatane ke liye
-  }) {
-    // 1. Images list handle karein
-    List<dynamic> images = [];
-    if (property['property_images'] != null) {
-      images = property['property_images'] is String
-          ? jsonDecode(property['property_images'])
-          : property['property_images'];
+
+  Map<String, dynamic> _normalize(dynamic property) {
+    final data = Map<String, dynamic>.from(property as Map);
+    if (data['property_images'] is String) {
+      try { data['property_images'] = jsonDecode(data['property_images'] as String); }
+      catch (_) { data['property_images'] = []; }
     }
-
-    const String baseUrl = ApiUrls.domainbaseUrl;
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          )
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // --- IMAGE & CROSS ICON STACK ---
-          Stack(
-            children: [
-              // Image Slider
-              if (images.isNotEmpty)
-                SizedBox(
-                  height: 200,
-                  width: double.infinity,
-                  child: PageView.builder(
-                    itemCount: images.length,
-                    itemBuilder: (context, index) {
-                      return ClipRRect(
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                        child: Image.network(
-                          Uri.tryParse(images[index].toString())?.hasAbsolutePath == true
-                              ? images[index].toString() : "$baseUrl/${images[index]}",
-                          fit: BoxFit.cover,
-                          errorBuilder: (ctx, err, stack) => Container(
-                            color: Colors.grey[200],
-                            child: const Icon(Icons.broken_image, color: Colors.grey),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                )
-              else
-                Container(
-                  height: 180,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[100],
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                  ),
-                  child: const Icon(Icons.image_not_supported, size: 50, color: Colors.grey),
-                ),
-
-              // --- RIGHT TOP CROSS ICON ---
-              Positioned(
-                top: 10,
-                right: 10,
-                child: GestureDetector(
-                  onTap: () => onDelete(property),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.5), // Glassmorphism effect
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.5),
-                    ),
-                    child: const Icon(
-                      Icons.close,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // --- PROPERTY DETAILS ---
-          Padding(
-            padding: const EdgeInsets.all(15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        property['title'],
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Text(
-                      "${property['price']} ${property['price_type']}",
-                      style: const TextStyle(
-                        color: Color(0xFF1B5E20),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined, size: 14, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        property['address'],
-                        style: const TextStyle(color: Colors.grey, fontSize: 13),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Specs Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    _specItem(Icons.king_bed_outlined, "${property['bedrooms']}"),
-                    const SizedBox(width: 15),
-                    _specItem(Icons.bathtub_outlined, "${property['bathrooms']}"),
-                    const SizedBox(width: 15),
-                    _specItem(Icons.square_foot_outlined, "${property['area']} ${property['area_type']}"),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _specItem(IconData icon, String label) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: Colors.grey),
-        SizedBox(width: 4),
-        Text(label, style: TextStyle(color: Colors.grey[700], fontSize: 12)),
-      ],
-    );
+    return data;
   }
 }

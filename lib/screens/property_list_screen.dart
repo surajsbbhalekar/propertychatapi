@@ -17,8 +17,10 @@ import 'property_inquiry_list_screen.dart';
 class PropertyListScreen extends StatefulWidget {
   final dynamic group;
   final String token;
+  final VoidCallback? onClose;
+  final bool embedded;
 
-  const PropertyListScreen({super.key, required this.group, required this.token});
+  const PropertyListScreen({super.key, required this.group, required this.token, this.embedded = false, this.onClose});
 
   @override
   State<PropertyListScreen> createState() => _PropertyListScreenState();
@@ -119,7 +121,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                 final navigator = Navigator.of(context);
                 groups.initGroups(widget.token);
                 navigator.pop();
-                navigator.pop();
+                if (widget.embedded) { widget.onClose?.call(); } else { navigator.pop(); }
               }
             },
             child: const Text("Delete Everything", style: TextStyle(color: Colors.white)),
@@ -161,13 +163,15 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     if (isCheckingMembership) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    bool isOwner = widget.group['is_my_group'] == 1;
+    bool isOwner = widget.group['is_my_group'] == 1 || widget.group['is_my_group'] == true;
 
     return Scaffold(
       appBar:
       AppBar(
+        automaticallyImplyLeading: !widget.embedded,
         title: Row(children:[const CircleAvatar(child:Icon(Icons.groups_outlined)),const SizedBox(width:10),Expanded(child:Text(widget.group['name'],overflow:TextOverflow.ellipsis))]),
         actions: [
+          if (widget.embedded) IconButton(tooltip: 'Close group', onPressed: widget.onClose, icon: const Icon(Icons.close)),
           if (isOwner)
             // Sirf owner ko Delete dikhao
         PopupMenuButton(
@@ -260,7 +264,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   Widget _buildPropertyList(){
     final dark=Theme.of(context).brightness==Brightness.dark;
     final colors=Theme.of(context).colorScheme;
-    return ColoredBox(color:dark?const Color(0xff111e19):const Color(0xfff0f5f1),child:SafeArea(top:false,child:Column(children:[
+    return ColoredBox(color:dark?const Color(0xff111e19):const Color(0xffeef5ef),child:SafeArea(top:false,child:Column(children:[
       if(_error!=null)ListTile(title:Text(_error!),trailing:TextButton(onPressed:()=>_refresh(),child:const Text('Retry'))),
       if(_loading&&!_loaded)const LinearProgressIndicator(),
       Expanded(child:_items.isEmpty?Center(child:Text(_loaded?'No messages yet. Start the conversation.':'')):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.all(12),itemCount:_items.length+1,itemBuilder:(context,i){
@@ -299,32 +303,34 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   }
   @override void dispose(){_timer?.cancel();_input.dispose();_scrollController.dispose();super.dispose();}
   Widget _buildJoinView() {
+    final scheme = Theme.of(context).colorScheme;
+    final pending = membershipStatus == 'pending';
     return Center(
-      child: Padding(
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Padding(
         padding: const EdgeInsets.all(30),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.group_add_outlined, size: 80, color: Color(0xFF1B5E20)),
+            CircleAvatar(radius: 44, backgroundColor: scheme.primaryContainer, child: Icon(Icons.group_add_outlined, size: 42, color: scheme.primary)),
             const SizedBox(height: 20),
-            Text("Join ${widget.group['name']}", style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            Text(pending ? "Join request pending" : "Join ${widget.group['name']}", textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            const Text("You need to join this group to see property listings and details.", textAlign: TextAlign.center),
+            Text(pending ? "Your request is awaiting group owner approval." : "Join this group to browse property listings and start conversations.", textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 30),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1B5E20),
+                backgroundColor: scheme.primary,
                 padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
               ),
-              onPressed: isJoining ? null : _handleJoin,
+              onPressed: isJoining || pending ? null : _handleJoin,
               child: isJoining
                   ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text("Join Group Now", style: TextStyle(color: Colors.white, fontSize: 16)),
+                  : Text(pending ? "Request sent" : "Join group", style: const TextStyle(fontSize: 16)),
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

@@ -1,4 +1,8 @@
-import 'dart:io';
+import 'dart:typed_data';
+import '../services/auth_api.dart';
+import '../services/chat_push_service.dart';
+import 'auth_screen.dart';
+import '../ui/spot_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -18,7 +22,8 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   String? token;
-  File? _selectedImage;
+  XFile? _selectedImage;
+  Uint8List? _selectedImageBytes;
   String? _profileImageUrl;
 
   final _nameController = TextEditingController();
@@ -70,17 +75,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Profile', style: TextStyle(fontWeight: FontWeight.w800))),
-      body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), children: [
+      backgroundColor: SpotTheme.wall(context),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820), child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 24), children: [
         Center(child: _buildProfileImage()),
         const SizedBox(height: 14),
         Text(_nameController.text.isEmpty ? 'Your profile' : _nameController.text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         if (_emailController.text.isNotEmpty) Text(_emailController.text, textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 24),
-        _panel(child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.favorite_border, color: scheme.primary), title: const Text('Saved properties', style: TextStyle(fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WishlistScreen())))),
+        _panel(child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.favorite_border, color: scheme.primary), title: const Text('My wishlist', style: TextStyle(fontWeight: FontWeight.w600)), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WishlistScreen())))),
         const SizedBox(height: 8),
         _panel(child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.qr_code_scanner, color: scheme.primary), title: const Text('Link web device', style: TextStyle(fontWeight: FontWeight.w600)), subtitle: const Text('Use Spot365 on your computer'), trailing: const Icon(Icons.chevron_right), onTap: token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => LinkWebDeviceScreen(token: token!))))),
         const SizedBox(height: 8),
-        _panel(child: SwitchListTile(contentPadding: EdgeInsets.zero, secondary: Icon(Icons.dark_mode_outlined, color: scheme.primary), title: const Text('Dark mode', style: TextStyle(fontWeight: FontWeight.w600)), value: context.watch<ThemeProvider>().isDark, onChanged: (_) => context.read<ThemeProvider>().toggleTheme())),
+        _panel(child: SwitchListTile(contentPadding: EdgeInsets.zero, secondary: Icon(Icons.dark_mode_outlined, color: scheme.primary), title: const Text('Appearance · Dark mode', style: TextStyle(fontWeight: FontWeight.w600)), value: context.watch<ThemeProvider>().isDark, onChanged: (_) => context.read<ThemeProvider>().toggleTheme())),
         const SizedBox(height: 8),
         _panel(child: ExpansionTile(
           tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 12), leading: Icon(Icons.person_outline, color: scheme.primary),
@@ -93,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         )),
         const SizedBox(height: 8),
         Consumer<CreditProvider>(builder: (context, credits, _) => _panel(child: ExpansionTile(
-          tilePadding: EdgeInsets.zero, leading: Icon(Icons.stars_outlined, color: scheme.primary), title: const Text('Reward credits', style: TextStyle(fontWeight: FontWeight.w600)),
+          tilePadding: EdgeInsets.zero, leading: Icon(Icons.stars_outlined, color: scheme.primary), title: const Text('Credits', style: TextStyle(fontWeight: FontWeight.w600)),
           subtitle: credits.isLoading || credits.hasError ? null : Text('Balance: ${credits.summary?.balance ?? 0}'), children: [
             if (credits.isLoading) const Center(child: CircularProgressIndicator())
             else if (credits.hasError) const Text('Credits are temporarily unavailable')
@@ -104,14 +110,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ))),
         const SizedBox(height: 8),
-        _panel(child: ExpansionTile(tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 12), leading: Icon(Icons.lock_outline, color: scheme.primary), title: const Text('Security', style: TextStyle(fontWeight: FontWeight.w600)), children: [
+        _panel(child: ExpansionTile(tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 12), leading: Icon(Icons.lock_outline, color: scheme.primary), title: const Text('Privacy & security', style: TextStyle(fontWeight: FontWeight.w600)), children: [
           _field(controller: _currentPassController, hint: 'Current Password', icon: Icons.lock_outline, isPass: true), const SizedBox(height: 12),
           _field(controller: _newPassController, hint: 'New Password', icon: Icons.lock_outline, isPass: true), const SizedBox(height: 12),
           _field(controller: _confirmPassController, hint: 'Confirm Password', icon: Icons.verified_user_outlined, isPass: true), const SizedBox(height: 16),
           SizedBox(width: double.infinity, child: FilledButton(onPressed: token == null ? null : _handleUpdatePassword, child: const Text('Change password'))),
         ])),
-      ])),
+        const SizedBox(height: 8),
+        _panel(child: ListTile(contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.logout, color: scheme.error), title: Text('Log out', style: TextStyle(color: scheme.error, fontWeight: FontWeight.w600)),
+          trailing: const Icon(Icons.chevron_right), onTap: _logout)),
+      ])))),
     );
+  }
+
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Log out?'), actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Log out')),
+      ],
+    ));
+    if (confirm != true || !mounted) return;
+    try {
+      if (token != null) await AuthApi.logout(token!);
+      await ChatPushService.instance.logout();
+      await Authtokenuser.removetoken();
+      if (!mounted) return;
+      context.read<AuthProvider>().clearSession();
+      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const AuthScreen()), (_) => false);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not log out. Please retry.')));
+    }
   }
 
   Widget _panel({required Widget child}) {
@@ -130,7 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           radius: 55,
           backgroundColor: Theme.of(context).colorScheme.primaryContainer,
           backgroundImage: _selectedImage != null
-              ? FileImage(_selectedImage!)
+              ? MemoryImage(_selectedImageBytes!)
               : (_profileImageUrl != null ? NetworkImage(_profileImageUrl!) : null) as ImageProvider?,
           child: (_selectedImage == null && _profileImageUrl == null)
               ? Icon(Icons.person, size: 55, color: Colors.grey.shade400)
@@ -143,7 +173,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: () async {
               final picker = ImagePicker();
               final picked = await picker.pickImage(source: ImageSource.gallery);
-              if (picked != null && mounted) setState(() => _selectedImage = File(picked.path));
+              if (picked != null) {
+                final bytes = await picked.readAsBytes();
+                if (mounted) setState(() { _selectedImage = picked; _selectedImageBytes = bytes; });
+              }
             },
             child: Container(
               padding: const EdgeInsets.all(8),
@@ -173,7 +206,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       name: _nameController.text.trim(),
       email: _emailController.text.trim(),
       mobile: _mobileController.text.trim(),
-      imageFile: _selectedImage != null ? XFile(_selectedImage!.path) : null,
+      imageFile: _selectedImage,
       token: token!,
     );
 

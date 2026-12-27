@@ -11,7 +11,8 @@ import 'package:spot365/providers/property_provider.dart';
 import 'package:spot365/providers/credit_provider.dart';
 import 'package:spot365/providers/chat_provider.dart';
 import 'package:spot365/providers/conversation_provider.dart';
-import 'package:spot365/screens/splash_screen.dart';
+import 'package:spot365/screens/session_gate.dart';
+import 'package:spot365/ui/spot_theme.dart';
 import 'package:spot365/services/api_urls.dart';
 import 'package:spot365/utill/routes.dart';
 
@@ -53,8 +54,8 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
         debugShowCheckedModeBanner: false,
         themeMode: themeProvider.isDark ? ThemeMode.dark : ThemeMode.light,
-        darkTheme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF168B61), brightness: Brightness.dark), scaffoldBackgroundColor: const Color(0xFF18241F), useMaterial3: true),
-        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF168B61)), scaffoldBackgroundColor: Colors.white, useMaterial3: true),
+        darkTheme: SpotTheme.build(Brightness.dark),
+        theme: SpotTheme.build(Brightness.light),
       title: 'Spot365',
       /*theme: ThemeData(
 
@@ -62,7 +63,7 @@ class MyApp extends StatelessWidget {
         // ),*/
 
         onGenerateRoute: Routes.generateRoute,
-        home: const SplashScreen(),
+        home: const SessionGate(),
     );
   }
 }
