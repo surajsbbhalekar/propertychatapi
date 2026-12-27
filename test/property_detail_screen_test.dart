@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:spot365/screens/property_detail_screen.dart';
 import 'package:spot365/elements/property_location_map.dart';
 
@@ -52,8 +53,58 @@ void main() {
     expect(find.text('Map pin not saved. Search the supplied address to find the area.'),findsOneWidget);
     expect(find.text('Search address'),findsOneWidget);
     expect(find.text('Larger map'),findsNothing);
+    expect(find.text('Add map pin'),findsNothing);
     expect(find.byType(PropertyLocationMap),findsNothing);
     expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('owner repairs a legacy address-only listing and re-reads saved coordinates', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    var reads=0, writes=0;
+    var saved=false;
+    await tester.pumpWidget(MaterialApp(home:PropertyDetailScreen(
+      propertyId:9,token:'test',
+      loader:(id,token)async {
+        reads++;
+        return {'id':id,'title':'Old listing','address':'Sample road','city':{'name':'Nagpur'},
+          'can_edit_location':true,if(saved) 'latitude':'21.12',if(saved) 'longitude':'79.13'};
+      },
+      pinPicker:(context,location)async {
+        expect(location.pin,isNull);
+        expect(location.summary,'Sample road, Nagpur');
+        return const LatLng(21.12,79.13);
+      },
+      pinSaver:(id,token,lat,lng)async {
+        writes++;
+        expect(id,9);expect(token,'test');
+        expect(lat,21.12);expect(lng,79.13);
+        saved=true;
+      },
+      mapBuilder:(pin,interactive)=>PropertyLocationMap(pin:pin,interactive:interactive,baseLayer:const SizedBox.shrink()),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Add map pin'),findsOneWidget);
+    await tester.ensureVisible(find.text('Add map pin'));
+    await tester.tap(find.text('Add map pin'));await tester.pumpAndSettle();
+    expect(writes,1);expect(reads,2);
+    expect(find.text('Saved map pin · 21.12000, 79.13000'),findsOneWidget);
+    expect(find.text('Sample road'),findsOneWidget);
+    expect(find.text('Change map pin'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('failed pin save does not invent a saved location', (tester) async {
+    await tester.pumpWidget(MaterialApp(home:PropertyDetailScreen(propertyId:9,token:'test',
+      loader:(_,__)async=>{'title':'Old listing','address':'Sample road','can_edit_location':true},
+      pinPicker:(_,__)async=>const LatLng(21.12,79.13),
+      pinSaver:(_,__,___,____)async=>throw Exception('Save failed'))));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add map pin'));
+    await tester.tap(find.text('Add map pin'));await tester.pumpAndSettle();
+    expect(find.text('Save failed'),findsOneWidget);
+    expect(find.text('Add map pin'),findsOneWidget);
+    expect(find.byType(PropertyLocationMap),findsNothing);
   });
 
   test('location accepts numeric and string coordinates and rejects invalid pins', () {

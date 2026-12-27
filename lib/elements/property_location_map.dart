@@ -18,10 +18,14 @@ class PropertyLocationData {
 
   static String? _name(dynamic value) => value is Map ? _text(value['name']) : value is String ? _text(value) : null;
 
+  static LatLng? parsePin(dynamic latitude,dynamic longitude) {
+    final lat=double.tryParse(latitude?.toString().trim()??'');
+    final lng=double.tryParse(longitude?.toString().trim()??'');
+    return lat!=null&&lng!=null&&lat.isFinite&&lng.isFinite&&lat.abs()<=90&&lng.abs()<=180?LatLng(lat,lng):null;
+  }
+
   factory PropertyLocationData.fromJson(Map<String,dynamic> property) {
-    final lat=double.tryParse(property['latitude']?.toString().trim()??'');
-    final lng=double.tryParse(property['longitude']?.toString().trim()??'');
-    final LatLng? pin=lat!=null&&lng!=null&&lat.isFinite&&lng.isFinite&&lat.abs()<=90&&lng.abs()<=180?LatLng(lat,lng):null;
+    final pin=parsePin(property['latitude'],property['longitude']);
     final location=<String,String?>{
       'State':_name(property['state']),
       'District':_name(property['district']),

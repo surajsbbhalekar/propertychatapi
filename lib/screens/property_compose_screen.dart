@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter, LengthL
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../elements/property_map_picker.dart';
+import '../elements/property_location_map.dart';
 import '../services/api_urls.dart';
 
 /// Matches the current Next.js PropertyCompose API contract, not the legacy mobile form.
@@ -67,9 +68,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     for (final key in ['state','district','city','locality']) {
       if (p[key] is Map) selections[key] = Map<String,dynamic>.from(p[key] as Map);
     }
-    final lat = double.tryParse(p['latitude']?.toString() ?? '');
-    final lng = double.tryParse(p['longitude']?.toString() ?? '');
-    if (lat != null && lng != null) pin = LatLng(lat,lng);
+    pin=PropertyLocationData.parsePin(p['latitude'],p['longitude']);
     setSavedPhotos(p);
   }
   @override
@@ -99,7 +98,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
       final order = ['state','district','city','locality'];
       for (final key in order.skip(order.indexOf(kind)+1)) { selections.remove(key); }
       field('manual_locality_name').clear();
-      if (pin != null) locationNotice = 'Map pin saved. Review the selected location and address.';
+      if (pin != null) locationNotice = 'Map pin selected. Review the selected location and address.';
     });
   }
   Widget place(String label, String kind, String path, {String? createPath}) => Padding(
@@ -202,13 +201,15 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     final result = await Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyMapPicker(
       initialSearchQuery: query.isEmpty ? null : query, address: field('address').text, initialPin: pin)));
     if (!mounted || result == null) return;
+    final selected=result['latlng'];
+    if(selected is! LatLng || PropertyLocationData.parsePin(selected.latitude,selected.longitude)==null) return;
     final details = result['details'];
     setState(() {
-      pin = result['latlng'] as LatLng;
+      pin = selected;
       if (result['address'] != 'Location Picked' && (result['address']?.toString().isNotEmpty ?? false)) {
         field('address').text = result['address'].toString();
       }
-      locationNotice = 'Pin saved. Review the address and location fields.';
+      locationNotice = 'Pin selected. Review the address and location fields.';
       if (details is Map) {
         final code = details['postcode']?.toString() ?? '';
         if (RegExp(r'^\d{6}$').hasMatch(code)) field('pincode').text = code;
@@ -244,7 +245,7 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
             : 'Address detected. Select or add any missing state, district or city.';
       });
     } catch (_) {
-      if (mounted) setState(() => locationNotice = 'Pin saved. Location lookup failed; select the location manually.');
+      if (mounted) setState(() => locationNotice = 'Pin selected. Location lookup failed; select the location manually.');
     } finally { if (mounted) setState(() => busy = false); }
   }
 
@@ -477,8 +478,9 @@ class _PropertyComposeScreenState extends State<PropertyComposeScreen> {
     if(step==1) { return [
       section('Location',Icons.location_on_outlined,[
         Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Theme.of(context).colorScheme.primaryContainer,borderRadius:BorderRadius.circular(12)),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Row(children:[const Icon(Icons.map_outlined,size:30),const SizedBox(width:10),Expanded(child:Text(pin==null?'Choose a map pin':'Map pin saved',style:const TextStyle(fontWeight:FontWeight.w700))),if(pin!=null)IconButton(tooltip:'Remove pin',onPressed:busy?null:()=>setState((){pin=null;locationNotice=null;}),icon:const Icon(Icons.close))]),
-          if(pin!=null)Text('${pin!.latitude.toStringAsFixed(5)}, ${pin!.longitude.toStringAsFixed(5)}'),
+          Row(children:[const Icon(Icons.map_outlined,size:30),const SizedBox(width:10),Expanded(child:Text(pin==null?'Choose a map pin':'Map pin selected',style:const TextStyle(fontWeight:FontWeight.w700))),if(pin!=null)IconButton(tooltip:'Remove pin',onPressed:busy?null:()=>setState((){pin=null;locationNotice=null;}),icon:const Icon(Icons.close))]),
+          if(pin!=null)Text('${pin!.latitude.toStringAsFixed(5)}, ${pin!.longitude.toStringAsFixed(5)}')
+          else const Padding(padding:EdgeInsets.only(top:8),child:Text('Without a pin, the listing will show the address only.')),
           OutlinedButton.icon(onPressed:busy?null:mapPick,icon:const Icon(Icons.pin_drop_outlined),label:Text(pin==null?'Select on map':'Change pin')),
         ])),
         if(locationNotice!=null)Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Text(locationNotice!,style:Theme.of(context).textTheme.bodySmall)),

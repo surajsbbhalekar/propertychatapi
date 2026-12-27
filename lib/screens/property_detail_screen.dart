@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import '../elements/property_map_picker.dart';
 import '../elements/property_location_map.dart';
 import '../services/api_urls.dart';
 import '../services/property_service.dart';
 
 typedef PropertyDetailLoader = Future<Map<String, dynamic>> Function(int id, String token);
+typedef PropertyPinPicker = Future<LatLng?> Function(BuildContext context, PropertyLocationData location);
+typedef PropertyPinSaver = Future<void> Function(int id, String token, double latitude, double longitude);
 
 /// Full, authorized listing read used by group timelines and private inquiries.
 class PropertyDetailScreen extends StatefulWidget {
   const PropertyDetailScreen({super.key, required this.propertyId, required this.token,
-    this.showInquiry = false, this.loader, this.mapBuilder});
+    this.showInquiry = false, this.loader, this.mapBuilder, this.pinPicker, this.pinSaver});
   final int propertyId;
   final String token;
   final bool showInquiry;
   final PropertyDetailLoader? loader;
   final PropertyMapBuilder? mapBuilder;
+  final PropertyPinPicker? pinPicker;
+  final PropertyPinSaver? pinSaver;
 
   @override State<PropertyDetailScreen> createState() => _PropertyDetailScreenState();
 }
@@ -22,6 +28,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   Map<String, dynamic>? property;
   String? error;
   bool loading = true;
+  bool _savingPin = false;
   int _photoIndex = 0;
 
   @override void initState() {
@@ -119,6 +126,41 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
     ));
   }
 
+  Future<LatLng?> _choosePin(BuildContext context,PropertyLocationData location) async {
+    final result=await Navigator.push<Map<String,dynamic>>(context,MaterialPageRoute(builder:(_)=>PropertyMapPicker(
+      initialPin:location.pin, initialSearchQuery:location.summary.isEmpty?null:location.summary,
+      address:location.fields['Full address'], resolveAddress:false,
+    )));
+    final point=result?['latlng'];
+    return point is LatLng?point:null;
+  }
+
+  Future<void> _savePin(PropertyLocationData location) async {
+    if(_savingPin || property?['can_edit_location'] != true)return;
+    setState(()=>_savingPin=true);
+    try {
+      final point=await (widget.pinPicker??_choosePin)(context,location);
+      if(!mounted||point==null)return;
+      if(PropertyLocationData.parsePin(point.latitude,point.longitude)==null) {
+        throw Exception('Select a valid map location.');
+      }
+      await (widget.pinSaver??PropertyService.savePropertyPin)(widget.propertyId,widget.token,point.latitude,point.longitude);
+      if(!mounted)return;
+      // Re-read the authoritative record. Never display an optimistic pin as saved.
+      await _load();
+      if(!mounted)return;
+      final actual=property==null?null:PropertyLocationData.fromJson(property!).pin;
+      if(actual==null || (actual.latitude-point.latitude).abs()>0.000001 || (actual.longitude-point.longitude).abs()>0.000001) {
+        throw Exception('Could not verify the saved pin. Reload the listing and try again.');
+      }
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Map pin saved.')));
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));
+    } finally {
+      if(mounted)setState(()=>_savingPin=false);
+    }
+  }
+
   Widget _locationSection(PropertyLocationData location) {
     final point=location.pin, query=location.mapQuery;
     final c=Theme.of(context).colorScheme;
@@ -146,6 +188,10 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
         if(query!=null)OutlinedButton.icon(onPressed:()=>openPropertyMap(context,query),
           icon:const Icon(Icons.search),label:const Text('Search address')),
       ],
+      if(property?['can_edit_location']==true)
+        FilledButton.tonalIcon(onPressed:_savingPin?null:()=>_savePin(location),
+          icon:_savingPin?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_location_alt_outlined),
+          label:Text(_savingPin?'Saving location…':point==null?'Add map pin':'Change map pin')),
       if(location.fields.keys.any((key)=>key!='Full address'))
         LayoutBuilder(builder:(context,box)=>Wrap(spacing:18,runSpacing:18,children:[
           for(final entry in location.fields.entries)if(entry.key!='Full address')

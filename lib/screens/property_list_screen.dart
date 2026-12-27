@@ -299,6 +299,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     final inquiry=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>PropertyDetailScreen(
       propertyId:id,token:widget.token,showInquiry:!mine&&myId!=null)));
     if(mounted&&inquiry==true)await _inquiry(property);
+    else if(mounted&&mine)await _refresh(); // A detail-screen location edit may have changed the post.
   }
   Future<void> _inquiry(Map<String,dynamic> property) async {
     if(myId==null)return;

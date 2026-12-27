@@ -394,6 +394,19 @@ class PropertyService {
     return Map<String, dynamic>.from(raw['data'] as Map);
   }
 
+  /// Only changes the explicitly selected coordinate pair, not the address,
+  /// price or other listing fields. The API enforces ownership and moderation.
+  static Future<void> savePropertyPin(int id, String token, double latitude, double longitude) async {
+    final response = await http.post(Uri.parse('${ApiUrls.updateProperty}/$id'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json', 'Content-Type': 'application/json'},
+      body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+    ).timeout(const Duration(seconds: 20));
+    final raw=jsonDecode(response.body);
+    if(response.statusCode!=200 || raw is! Map || raw['success']!=true) {
+      throw Exception(raw is Map ? raw['message'] ?? 'Could not save map pin.' : 'Could not save map pin.');
+    }
+  }
+
   Future<Map<String, dynamic>?> getPropertyDetail(int id, String token) async {
     final response = await http.get(
       Uri.parse('${ApiUrls.propertyDetails}/$id'),
