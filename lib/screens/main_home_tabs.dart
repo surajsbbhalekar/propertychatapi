@@ -12,8 +12,8 @@ import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/profile_screen.dart';
-import '../providers/theme_provider.dart';
-import '../ui/spot_theme.dart';
+import '../ui/spot_mobile.dart';
+import 'property_list_screen.dart';
 
 
 
@@ -77,67 +77,6 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
   }
   void _navigate(int index) => setState(() => _selectedIndex = index);
 
-  static const _labels = ['Chats', 'Groups', 'Announcements', 'Profile'];
-  static const _icons = [Icons.chat_bubble_outline, Icons.groups_outlined,
-    Icons.campaign_outlined, Icons.person_outline];
-  static const _selectedIcons = [Icons.chat_bubble, Icons.groups,
-    Icons.campaign, Icons.person];
-
-  Widget _destination(int index, {required bool desktop}) {
-    final selected = _selectedIndex == index;
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: _labels[index],
-      child: Tooltip(message: _labels[index], child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _navigate(index),
-        child: Container(
-          margin: EdgeInsets.symmetric(horizontal: desktop ? 7 : 2, vertical: 3),
-          padding: EdgeInsets.symmetric(vertical: desktop ? 13 : 8, horizontal: desktop ? 1 : 2),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white.withValues(alpha: .17) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(selected ? _selectedIcons[index] : _icons[index],
-              size: desktop ? 25 : 23, color: Colors.white),
-            const SizedBox(height: 5),
-            FittedBox(fit: BoxFit.scaleDown, child: Text(_labels[index],
-              style: TextStyle(color: selected ? Colors.white : const Color(0xffc6e4d8),
-                fontSize: desktop ? 10 : 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500))),
-          ]),
-        ),
-      )),
-    );
-  }
-
-  Widget _rail(bool desktop) {
-    if (!desktop) {
-      return ColoredBox(color: SpotTheme.rail, child: SafeArea(
-        top: false, child: Row(children: List.generate(4, (i) => Expanded(child: _destination(i, desktop: false)))),
-      ));
-    }
-    return SizedBox(width: 86, child: ColoredBox(color: SpotTheme.rail, child: SafeArea(
-      child: Column(children: [
-        const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Column(children: [
-          Icon(Icons.home_work_outlined, color: Colors.white, size: 31),
-          SizedBox(height: 5),
-          Text('Spot365', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
-        ])),
-        Expanded(child: SingleChildScrollView(child: Column(children: [
-          for (var i = 0; i < 4; i++) _destination(i, desktop: true),
-        ]))),
-        IconButton(tooltip: 'Change theme', onPressed: context.read<ThemeProvider>().toggleTheme,
-          icon: Icon(context.watch<ThemeProvider>().isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: Colors.white)),
-        const SizedBox(height: 8),
-        IconButton(tooltip: 'Your profile', onPressed: () => _navigate(3),
-          icon: const CircleAvatar(radius: 17, backgroundColor: Color(0xffd9f4e5), child: Icon(Icons.person_outline, color: SpotTheme.rail, size: 21))),
-        const SizedBox(height: 10),
-      ]),
-    )));
-  }
-
   Widget _screen() {
     switch (_selectedIndex) {
       case 2:
@@ -149,25 +88,23 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
           key: ValueKey(_selectedIndex),
           groupsOnly: _selectedIndex == 1,
           onCreateGroup: token.isEmpty ? null : () => _showCreateDialog(context, token),
-          onAnnouncements: () => _navigate(2),
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, bounds) {
-      final desktop = bounds.maxWidth >= 850;
-      return Scaffold(
-        body: desktop ? Row(children: [_rail(true), Expanded(child: _screen())]) : _screen(),
-        bottomNavigationBar: desktop ? null : _rail(false),
-      );
-    });
+    return Scaffold(
+      body: _screen(),
+      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null : SpotMobileNavigation(selectedIndex: _selectedIndex, onChanged: _navigate),
+    );
   }
 
-  void _showCreateDialog(BuildContext context, String token) {
-
-    showDialog(
+  Future<void> _showCreateDialog(BuildContext context, String token) async {
+    _groupNameController.clear();
+    _selectedGroupImage = null;
+    final created = await showDialog<Map<String,dynamic>>(
       context: context,
       barrierDismissible: false,
       builder: (context) {
@@ -215,7 +152,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                       ),
                       const SizedBox(height: 15),
 
+                      Text('Public group · Anyone can join instantly.', style: Theme.of(context).textTheme.bodySmall),
+                      const SizedBox(height: 12),
                       TextField(
+                        maxLength: 255,
                         controller: _groupNameController,
                         decoration: const InputDecoration(
                           hintText: "Group name",
@@ -242,9 +182,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                       onPressed: provider.isLoading
                           ? null
                           : () async {
-                        // Provider mein ab image bhi pass karein
+                        final name = _groupNameController.text.trim();
+                        if (name.isEmpty) return;
                         await provider.createNewGroup(
-                            _groupNameController.text,
+                            name,
                             token,
                             context,
                             _selectedGroupImage // Naya parameter
@@ -262,5 +203,9 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
         );
       },
     );
+    if (!mounted || created == null) return;
+    _groupNameController.clear();
+    _selectedGroupImage = null;
+    await Navigator.push(this.context, MaterialPageRoute(builder: (_) => PropertyListScreen(group: created, token: token)));
   }
 }

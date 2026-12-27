@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../model/chat_message.dart';
+import '../model/chat_attachment.dart';
 import '../services/chat_service.dart';
 import '../services/realtime_service.dart';
 
@@ -18,6 +19,8 @@ class ChatProvider with ChangeNotifier {
   final RealtimeService realtime;
   final VoidCallback? onUnauthorized;
   final List<ChatMessage> messages = [];
+  final Map<String,ChatAttachmentDraft> _pendingAttachments = {};
+  ChatAttachmentDraft? pendingAttachment(ChatMessage message) => _pendingAttachments[message.clientMessageId];
 
   String? olderCursor;
   int? conversationId;
@@ -38,6 +41,7 @@ class ChatProvider with ChangeNotifier {
     _token = token;
     conversationId = id;
     messages.clear();
+    _pendingAttachments.clear();
     _after = _acked = 0; _syncing = false; _initialized = false; _typedAt = null; online = typing = null;
     final page = await service.messages(token, id);
     if (!_current(generation)) return;
@@ -110,8 +114,8 @@ class ChatProvider with ChangeNotifier {
     _notify();
   }
 
-  Future<void> send(String text, int myId, String myName) async {
-    if (_token == null || conversationId == null || text.trim().isEmpty) return;
+  Future<void> send(String text, int myId, String myName, {ChatAttachmentDraft? attachment}) async {
+    if (_token == null || conversationId == null || (text.trim().isEmpty && attachment == null)) return;
     final clientId = _uuid();
     final optimistic = ChatMessage(
       conversationId: conversationId!,
@@ -121,7 +125,10 @@ class ChatProvider with ChangeNotifier {
       clientMessageId: clientId,
       isMine: true,
       state: 'sending',
+      attachment: attachment?.info,
+      createdAt: DateTime.now(),
     );
+    if (attachment != null) _pendingAttachments[clientId] = attachment;
     messages.add(optimistic);
     _notify();
     await _persist(optimistic);
@@ -131,7 +138,8 @@ class ChatProvider with ChangeNotifier {
     if (failed.state != 'failed' || failed.clientMessageId == null) return;
     final index = messages.indexOf(failed);
     final sending = failed.copyWith(state: 'sending');
-    if (index >= 0) messages[index] = sending;
+    if (index < 0 || _token == null || conversationId != failed.conversationId) return;
+    messages[index] = sending;
     _notify();
     await _persist(sending);
   }
@@ -144,12 +152,14 @@ class ChatProvider with ChangeNotifier {
         conversationId!,
         optimistic.message,
         optimistic.clientMessageId!,
+        attachment: _pendingAttachments[optimistic.clientMessageId],
       );
       if (!_current(generation)) return;
       final index = messages.indexWhere(
         (message) => message.clientMessageId == optimistic.clientMessageId,
       );
-      if (index >= 0) messages[index] = canonical;
+      if (index >= 0 && !messages[index].deletedForEveryone) messages[index] = canonical;
+      _pendingAttachments.remove(optimistic.clientMessageId);
       _dedupe();
       _typedAt = null;
       realtime.wake();
@@ -166,7 +176,7 @@ class ChatProvider with ChangeNotifier {
     final index = messages.indexWhere(
       (message) => message.clientMessageId == clientId,
     );
-    if (index >= 0) messages[index] = messages[index].copyWith(state: 'failed');
+    if (index >= 0 && messages[index].id == null) messages[index] = messages[index].copyWith(state: 'failed');
   }
 
   void addRealtime(ChatMessage message) {
@@ -182,8 +192,9 @@ class ChatProvider with ChangeNotifier {
             (message.clientMessageId != null &&
                 current.clientMessageId == message.clientMessageId),
       );
+      if (message.id != null && message.clientMessageId != null) _pendingAttachments.remove(message.clientMessageId);
       if (index >= 0) {
-        messages[index] = message;
+        if (!messages[index].deletedForEveryone) messages[index] = message;
       } else {
         messages.add(message);
       }
@@ -215,11 +226,13 @@ class ChatProvider with ChangeNotifier {
     olderCursor = null;
     _after = _acked = 0; _syncing = false; _initialized = false; online = typing = null; _typedAt = null;
     messages.clear();
+    _pendingAttachments.clear();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _pendingAttachments.clear();
     _generation++;
     realtime.dispose();
     super.dispose();

@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spot365/services/api_urls.dart';
+import '../model/group_membership.dart';
+
 class PropertyService {
 
 
@@ -148,30 +150,36 @@ class PropertyService {
     }
   }
 
-  Future<String?> getGroupMembershipStatus(String token, int groupId) async {
+  Future<GroupMembership> getGroupMembership(String token, int groupId) async {
     final response = await http.get(
       Uri.parse("${ApiUrls.checkmembership}/$groupId"),
       headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-    );
-    if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
-      return decoded['membership_status']?.toString() ?? decoded['data']?['status']?.toString();
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200 || decoded is! Map || decoded['success'] != true) {
+      throw Exception(decoded is Map ? decoded['message'] ?? 'Could not check membership' : 'Could not check membership');
     }
-    return null;
+    return GroupMembership.fromJson(decoded);
+  }
+
+  Future<String?> getGroupMembershipStatus(String token, int groupId) async {
+    try { return (await getGroupMembership(token, groupId)).status; }
+    catch (_) { return null; }
   }
 
   Future<String?> joinGroup(String token, int groupId) async {
     final response = await http.post(
       Uri.parse("${ApiUrls.addmembership}/$groupId"),
       headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-    );
-    if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
-      return decoded['data']?['status']?.toString();
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map) {
+      final membership = GroupMembership.fromJson(decoded);
+      if (response.statusCode == 200 && membership.isMember) return 'approved';
+      if (response.statusCode == 403 && membership.isRestricted) return membership.status;
     }
-    return null;
+    throw Exception(decoded is Map ? decoded['message'] ?? 'Could not join group' : 'Could not join group');
   }
-
 
   Future<Map<String, dynamic>> fetchMyGroups(String token, {int page = 1}) async {
     try {
@@ -305,6 +313,27 @@ class PropertyService {
     }
   }
 
+  /// Search-only, cursor-paginated mobile directory. Never requests a total
+  /// count or downloads every group. The legacy method below remains intact.
+  static Future<Map<String, dynamic>> discoverGroups({
+    required String token,
+    required String query,
+    String? cursor,
+  }) async {
+    final uri = Uri.parse('${ApiUrls.baseUrl}/groups/discover').replace(
+      queryParameters: {'search': query, if (cursor != null) 'cursor': cursor},
+    );
+    final response = await http.get(uri, headers: {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    }).timeout(const Duration(seconds: 20));
+    final raw = jsonDecode(response.body);
+    if (response.statusCode != 200 || raw is! Map || raw['data'] is! List) {
+      throw Exception(raw is Map ? raw['message'] ?? 'Unable to search groups' : 'Unable to search groups');
+    }
+    return Map<String, dynamic>.from(raw);
+  }
+
   static Future<Map<String, dynamic>?> searchGroups({
     String? token,
     String? query,
@@ -347,6 +376,34 @@ class PropertyService {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Authorized detail read. UI can distinguish an unavailable listing
+  /// from network/API failures without falling back to stale private data.
+  static Future<Map<String, dynamic>> fetchPropertyDetails(int id, String token) async {
+    final response = await http.get(Uri.parse('${ApiUrls.propertyDetails}/$id'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 20));
+    final raw = jsonDecode(response.body);
+    if (response.statusCode != 200 || raw is! Map || raw['data'] is! Map) {
+      throw Exception(response.statusCode == 403 || response.statusCode == 404
+          ? 'This property is no longer available to you.'
+          : raw is Map ? raw['message'] ?? 'Could not load property details' : 'Could not load property details');
+    }
+    return Map<String, dynamic>.from(raw['data'] as Map);
+  }
+
+  /// Only changes the explicitly selected coordinate pair, not the address,
+  /// price or other listing fields. The API enforces ownership and moderation.
+  static Future<void> savePropertyPin(int id, String token, double latitude, double longitude) async {
+    final response = await http.post(Uri.parse('${ApiUrls.updateProperty}/$id'),
+      headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json', 'Content-Type': 'application/json'},
+      body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+    ).timeout(const Duration(seconds: 20));
+    final raw=jsonDecode(response.body);
+    if(response.statusCode!=200 || raw is! Map || raw['success']!=true) {
+      throw Exception(raw is Map ? raw['message'] ?? 'Could not save map pin.' : 'Could not save map pin.');
     }
   }
 

@@ -89,7 +89,7 @@ class GroupProvider with ChangeNotifier {
 
     final result = await _service.creategroup(name, token,imageFile);
 
-    if (result != null) {
+    if (result is Map && result['success'] == true && result['data'] is Map) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -103,7 +103,7 @@ class GroupProvider with ChangeNotifier {
       await refreshGroups(token);
       notifyListeners();
 
-      if (context.mounted) Navigator.pop(context);
+      if (context.mounted) Navigator.pop(context, <String,dynamic>{...Map<String,dynamic>.from(result['data'] as Map), 'is_my_group': 1, 'membership_status': 'approved', 'members_count': 1});
     } else if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Failed to create group")),
