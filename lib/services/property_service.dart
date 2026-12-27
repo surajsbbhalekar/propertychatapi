@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spot365/services/api_urls.dart';
+import '../model/group_membership.dart';
+
 class PropertyService {
 
 
@@ -148,30 +150,36 @@ class PropertyService {
     }
   }
 
-  Future<String?> getGroupMembershipStatus(String token, int groupId) async {
+  Future<GroupMembership> getGroupMembership(String token, int groupId) async {
     final response = await http.get(
       Uri.parse("${ApiUrls.checkmembership}/$groupId"),
       headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-    );
-    if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
-      return decoded['membership_status']?.toString() ?? decoded['data']?['status']?.toString();
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (response.statusCode != 200 || decoded is! Map || decoded['success'] != true) {
+      throw Exception(decoded is Map ? decoded['message'] ?? 'Could not check membership' : 'Could not check membership');
     }
-    return null;
+    return GroupMembership.fromJson(decoded);
+  }
+
+  Future<String?> getGroupMembershipStatus(String token, int groupId) async {
+    try { return (await getGroupMembership(token, groupId)).status; }
+    catch (_) { return null; }
   }
 
   Future<String?> joinGroup(String token, int groupId) async {
     final response = await http.post(
       Uri.parse("${ApiUrls.addmembership}/$groupId"),
       headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
-    );
-    if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
-      return decoded['data']?['status']?.toString();
+    ).timeout(const Duration(seconds: 20));
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map) {
+      final membership = GroupMembership.fromJson(decoded);
+      if (response.statusCode == 200 && membership.isMember) return 'approved';
+      if (response.statusCode == 403 && membership.isRestricted) return membership.status;
     }
-    return null;
+    throw Exception(decoded is Map ? decoded['message'] ?? 'Could not join group' : 'Could not join group');
   }
-
 
   Future<Map<String, dynamic>> fetchMyGroups(String token, {int page = 1}) async {
     try {

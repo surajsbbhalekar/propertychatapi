@@ -16,6 +16,7 @@ import 'enquiry_chatbox.dart';
 import 'property_compose_screen.dart';
 import 'property_inquiry_list_screen.dart';
 import 'group_join_requests.dart';
+import '../model/group_membership.dart';
 
 class PropertyListScreen extends StatefulWidget {
   final dynamic group;
@@ -36,7 +37,10 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   bool _loading = false, _sending = false, _loaded = false;
   int get groupId => int.parse(widget.group['id'].toString());
   int? myId;
-  bool get isOwner => widget.group['is_my_group'] == 1 || widget.group['is_my_group'] == true;
+  bool isOwner = false;
+  String? membershipError;
+  bool get isRestricted => membershipStatus == 'blocked' || membershipStatus == 'rejected';
+  int get pendingCount => int.tryParse(widget.group['pending_requests_count']?.toString() ?? '') ?? 0;
   bool isMember = false;
   bool isCheckingMembership = true;
   bool isJoining = false;
@@ -45,66 +49,52 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   void initState() {
     super.initState();
     _verifyMembership();
-    authuserdata();
     _timer = Timer.periodic(const Duration(seconds: 8), (_) { if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       if (isMember) { _refresh(); }
-      else if (membershipStatus == 'pending' && !isJoining) { _verifyMembership(); }
     } });
   }
 
   Future<void> _verifyMembership() async {
-    // Agar user khud owner hai toh wo by default member hai
-    if (isOwner) {
-      setState(() { isMember = true; isCheckingMembership = false; });
-      _loadProperties();
-      return;
-    }
-
-    // Service call to check membership
-    final status = await PropertyService().getGroupMembershipStatus(widget.token, widget.group['id']);
     if (!mounted) return;
-    setState(() {
-      membershipStatus = status;
-      isMember = status == 'approved';
-      isCheckingMembership = false;
-    });
-
-    if (isMember) {
-      _loadProperties();
-    }
-  }
-  void authuserdata() async {
-    final userData = await AuthApi.getAuthUser(widget.token);
-    if (!mounted) return;
-    // 1. Apni ID nikalein (SharedPreferences se ya jahan aapne save ki ho)
-    //myId = userData?.id; // Make sure login ke waqt 'user_id' save kiya ho
-    if (userData != null) {
+    setState(() { isCheckingMembership = true; membershipError = null; });
+    try {
+      final user = await AuthApi.getAuthUser(widget.token).timeout(const Duration(seconds: 20));
+      final membership = await PropertyService().getGroupMembership(widget.token, groupId);
+      if (!mounted) return;
+      final id = int.tryParse(user?['id']?.toString() ?? '');
+      // The API role is authoritative. The creator ID also covers raw create responses.
+      final owner = membership.isOwner || GroupMembership.owns(widget.group as Map, id);
       setState(() {
-        // Brackets use karein kyunki userData ek Map<String, dynamic> hai
-        myId = int.tryParse(userData['id'].toString());
+        myId = id;
+        isOwner = owner;
+        isMember = owner || membership.isMember;
+        membershipStatus = owner ? 'approved' : membership.status;
+        isCheckingMembership = false;
+      });
+      if (isMember) await _refresh();
+    } catch (e) {
+      if (mounted) setState(() {
+        isCheckingMembership = false;
+        membershipError = e.toString().replaceFirst('Exception: ', '');
       });
     }
   }
-  void _loadProperties() {
-    _refresh();
-  }
 
-  // Join Group Function
   Future<void> _handleJoin() async {
-    setState(() => isJoining = true);
-    final status = await PropertyService().joinGroup(widget.token, widget.group['id']);
-    if (!mounted) return;
-    setState(() {
-      membershipStatus = status;
-      isMember = status == 'approved';
-      isJoining = false;
-    });
-    if (isMember) {
-      _loadProperties();
-    } else if (mounted && status == 'pending') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Join request sent. Waiting for owner approval.')),
-      );
+    if (isJoining || isRestricted) return;
+    setState(() { isJoining = true; membershipError = null; });
+    try {
+      final status = await PropertyService().joinGroup(widget.token, groupId);
+      if (!mounted) return;
+      setState(() { membershipStatus = status; isMember = status == 'approved'; });
+      if (isMember) {
+        unawaited(context.read<GroupProvider>().refreshGroups(widget.token));
+        await _verifyMembership();
+      }
+    } catch (e) {
+      if (mounted) setState(() => membershipError = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => isJoining = false);
     }
   }
 
@@ -151,7 +141,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
               if (success && mounted) {
                 setState(() {
                   isMember = false;
+                  membershipStatus = null;
+                  _items.clear();
+                  _loaded = false;
+                  _cursor = null;
                 });
+                unawaited(this.context.read<GroupProvider>().refreshGroups(widget.token));
                 ScaffoldMessenger.of(this.context).showSnackBar(
                   const SnackBar(content: Text("You have left the group")),
                 );
@@ -184,9 +179,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => GroupJoinRequestsScreen(groupId: groupId, token: widget.token)));
                 if (context.mounted) context.read<GroupProvider>().refreshGroups(widget.token);
               }
-            }, itemBuilder: (_) => const [
-              PopupMenuItem(value: 'requests', child: Text('Join requests')),
-              PopupMenuItem(value: 'delete', child: Text('Delete group')),
+            }, itemBuilder: (_) => [
+              if (pendingCount > 0) PopupMenuItem(value: 'requests', child: Text('Join requests ($pendingCount)')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete group')),
             ])
           else if (isMember)
             PopupMenuButton<String>(tooltip: 'Group actions', onSelected: (_) => _confirmLeaveDialog(context),
@@ -196,7 +191,13 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
       //AppBar(title: Text(widget.group['name'])),
 
 
-      body:isMember ? _buildPropertyList() : _buildJoinView()//_buildPropertyList(),
+      body: membershipError != null && !isMember && membershipStatus == null
+          ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.cloud_off_outlined, size: 36), const SizedBox(height: 12),
+              Text(membershipError!, textAlign: TextAlign.center),
+              TextButton(onPressed: _verifyMembership, child: const Text('Retry membership check')),
+            ])))
+          : isMember ? _buildPropertyList() : _buildJoinView(),
     );
   }
 
@@ -271,9 +272,19 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   Widget _buildPropertyList(){
     final colors=Theme.of(context).colorScheme;
     return ColoredBox(color:SpotTheme.wall(context),child:SafeArea(top:false,child:Column(children:[
+      if(isOwner) Material(
+        color: colors.surface,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Row(children: [
+            Expanded(child: Text('Your public group', style: TextStyle(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600))),
+            FilledButton.icon(onPressed: () => _compose(), icon: const Icon(Icons.add_home_outlined), label: const Text('Add property')),
+          ]),
+        ),
+      ),
       if(_error!=null)ListTile(title:Text(_error!),trailing:TextButton(onPressed:()=>_refresh(),child:const Text('Retry'))),
       if(_loading&&!_loaded)const LinearProgressIndicator(),
-      Expanded(child:_items.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(26),child:Text(_loaded?'No messages yet. Start the conversation.':'',textAlign:TextAlign.center))):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.all(10),itemCount:_items.length+1,itemBuilder:(context,i){
+      Expanded(child:_items.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(26),child:Column(mainAxisSize: MainAxisSize.min, children: [if (_loaded) ...[Icon(Icons.forum_outlined, size: 42, color: colors.onSurfaceVariant), const SizedBox(height: 12), Text(isOwner ? 'Your group is ready. Add the first property or start a conversation.' : 'No messages yet. Start the conversation.', textAlign: TextAlign.center), if (isOwner) TextButton.icon(onPressed: () => _compose(), icon: const Icon(Icons.add), label: const Text('Add first property'))]]))):ListView.builder(controller:_scrollController,reverse:true,padding:const EdgeInsets.all(10),itemCount:_items.length+1,itemBuilder:(context,i){
         if(i==_items.length)return _cursor==null?const SizedBox.shrink():Center(child:TextButton(onPressed:_loading?null:()=>_refresh(older:true),child:const Text('Load older messages')));
         final row=_items[i];
         final p=Map<String,dynamic>.from(row['data'] as Map);
@@ -305,7 +316,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   @override void dispose(){_timer?.cancel();_input.dispose();_scrollController.dispose();super.dispose();}
   Widget _buildJoinView() {
     final scheme = Theme.of(context).colorScheme;
-    final pending = membershipStatus == 'pending';
+    final restricted = isRestricted;
     return Center(
       child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Padding(
         padding: const EdgeInsets.all(30),
@@ -314,9 +325,9 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
           children: [
             CircleAvatar(radius: 44, backgroundColor: scheme.primaryContainer, child: Icon(Icons.group_add_outlined, size: 42, color: scheme.primary)),
             const SizedBox(height: 20),
-            Text(pending ? "Join request pending" : "Join ${widget.group['name']}", textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            Text(restricted ? "Membership unavailable" : "Join ${widget.group['name']}", textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            Text(pending ? "Your request is awaiting group owner approval." : "Join this group to browse property listings and start conversations.", textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text(restricted ? "Your membership has been ${membershipStatus ?? 'restricted'}." : "This is a public group. Join instantly to view properties and chat.", textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 30),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -324,12 +335,12 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 15),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
               ),
-              onPressed: isJoining || pending ? null : _handleJoin,
+              onPressed: isJoining || restricted ? null : _handleJoin,
               child: isJoining
                   ? const CircularProgressIndicator(color: Colors.white)
-                  : Text(pending ? "Request sent" : "Join group", style: const TextStyle(fontSize: 16)),
+                  : Text(restricted ? "Unavailable" : "Join group", style: const TextStyle(fontSize: 16)),
             ),
-            if (pending) TextButton(onPressed: _verifyMembership, child: const Text("Check approval status")),
+            if (membershipError != null) Text(membershipError!, textAlign: TextAlign.center, style: TextStyle(color: scheme.error)),
           ],
         ),
       )),

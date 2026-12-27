@@ -13,6 +13,7 @@ import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/profile_screen.dart';
 import '../ui/spot_mobile.dart';
+import 'property_list_screen.dart';
 
 
 
@@ -100,9 +101,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
     );
   }
 
-  void _showCreateDialog(BuildContext context, String token) {
-
-    showDialog(
+  Future<void> _showCreateDialog(BuildContext context, String token) async {
+    _groupNameController.clear();
+    _selectedGroupImage = null;
+    final created = await showDialog<Map<String,dynamic>>(
       context: context,
       barrierDismissible: false,
       builder: (context) {
@@ -150,7 +152,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                       ),
                       const SizedBox(height: 15),
 
+                      Text('Public group · Anyone can join instantly.', style: Theme.of(context).textTheme.bodySmall),
+                      const SizedBox(height: 12),
                       TextField(
+                        maxLength: 255,
                         controller: _groupNameController,
                         decoration: const InputDecoration(
                           hintText: "Group name",
@@ -177,9 +182,10 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
                       onPressed: provider.isLoading
                           ? null
                           : () async {
-                        // Provider mein ab image bhi pass karein
+                        final name = _groupNameController.text.trim();
+                        if (name.isEmpty) return;
                         await provider.createNewGroup(
-                            _groupNameController.text,
+                            name,
                             token,
                             context,
                             _selectedGroupImage // Naya parameter
@@ -197,5 +203,9 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
         );
       },
     );
+    if (!mounted || created == null) return;
+    _groupNameController.clear();
+    _selectedGroupImage = null;
+    await Navigator.push(this.context, MaterialPageRoute(builder: (_) => PropertyListScreen(group: created, token: token)));
   }
 }

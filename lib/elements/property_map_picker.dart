@@ -8,7 +8,8 @@ import 'package:http/http.dart' as http;
 class PropertyMapPicker extends StatefulWidget {
   final String? initialSearchQuery; // "City, District, State" mix karke bhejenge
 final String? address;
-  const PropertyMapPicker({super.key, this.initialSearchQuery,this.address});
+  final LatLng? initialPin;
+  const PropertyMapPicker({super.key, this.initialSearchQuery,this.address,this.initialPin});
 
   @override
   State<PropertyMapPicker> createState() => _PropertyMapPickerState();
@@ -24,15 +25,17 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
   void initState() {
     super.initState();
     // Agar piche se city/district ka naam aaya hai, toh auto-search karo
-    if (widget.initialSearchQuery != null) {
+    if (widget.initialPin != null) pickedLocation = widget.initialPin!;
+    if (widget.initialSearchQuery != null && widget.initialPin == null) {
 
-      _searchAddress(widget.initialSearchQuery!);
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _searchAddress(widget.initialSearchQuery!); });
       _searchCont.text=widget.initialSearchQuery!;
     }
   }
 
   // Free Nominatim API for Search
   Future<void> _searchAddress(String query) async {
+    if(query.trim().isEmpty||isSearching)return;
     setState(() => isSearching = true);
     String finalQuery = query;
     //if (!query.toLowerCase().contains("india")) {
@@ -40,8 +43,8 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
      // finalQuery = "$query, Maharashtra, India";
     //}
     try {
-      final url = 'https://nominatim.openstreetmap.org/search?q=$finalQuery&format=json&limit=1';
-      final response = await http.get(Uri.parse(url));
+      final url = Uri.https('nominatim.openstreetmap.org','/search',{'q':finalQuery,'format':'json','limit':'1','countrycodes':'in'});
+      final response = await http.get(url).timeout(const Duration(seconds:15));
       if (!mounted) return;
 
       if (response.statusCode == 200) {
@@ -65,6 +68,7 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
   @override
   void dispose() {
     _searchCont.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -162,13 +166,14 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
                 setState(() => isSearching = true); // Loader dikhane ke liye
 
                 // 1. Reverse Geocoding call yahi pe kar lo
-                String finalAddress = await _getReverseAddress(pickedLocation);
+                final addressInfo = await _getReverseAddress(pickedLocation);
                 if (!context.mounted) return;
 
                 // 2. Map wapas bhej rahe hain (Lat, Lng aur Address ke saath)
                 Navigator.pop(context, {
                   'latlng': pickedLocation,
-                  'address': finalAddress,
+                  'address': addressInfo['display_name'] ?? 'Location Picked',
+                  'details': addressInfo['address'],
                 });
               },
 
@@ -183,18 +188,18 @@ class _PropertyMapPickerState extends State<PropertyMapPicker> {
       ),
     );
   }
-  Future<String> _getReverseAddress(LatLng loc) async {
+  Future<Map<String,dynamic>> _getReverseAddress(LatLng loc) async {
     try {
       final url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=${loc.latitude}&lon=${loc.longitude}&zoom=18&addressdetails=1';
-      final response = await http.get(Uri.parse(url), headers: {'User-Agent': 'com.spot365.app'});
+      final response = await http.get(Uri.parse(url)).timeout(const Duration(seconds:15));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        return data['display_name'] ?? "Location Picked";
+        if (data is Map) return Map<String,dynamic>.from(data);
       }
     } catch (_) {
       // The pin remains usable if reverse geocoding is unavailable.
     }
-    return "Location Picked";
+    return {};
   }
 }

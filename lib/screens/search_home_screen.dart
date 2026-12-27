@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../services/api_urls.dart';
+import '../model/group_membership.dart';
+import '../providers/group_provider.dart';
+import '../services/property_service.dart';
 import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_search_provider.dart';
@@ -17,6 +20,35 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
   final ScrollController _scrollController = ScrollController();
 
   String? token;
+  final Set<String> _joining = {};
+
+  Future<void> _open(Map group, {bool join = false}) async {
+    if (token == null) return;
+    final id = group['id'].toString();
+    if (_joining.contains(id)) return;
+    try {
+      if (join) {
+        setState(() => _joining.add(id));
+        final status = await PropertyService().joinGroup(token!, int.parse(id));
+        if (!mounted) return;
+        if (status != 'approved') {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Membership ${status ?? 'unavailable'}')));
+          return;
+        }
+        group = {...group, 'membership_status': 'approved'};
+        context.read<GroupProvider>().refreshGroups(token!);
+      }
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyListScreen(group: group, token: token!)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) {
+        setState(() => _joining.remove(id));
+        context.read<GroupSearcProvider>().searchGroups(_searchController.text, token);
+      }
+    }
+  }
   Future<void> _initData() async {
     String? savedToken = await Authtokenuser.getToken();
     if (!mounted) return;
@@ -88,15 +120,19 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
                 final group = provider.groups[index];
                 final image = group['group_image']?.toString();
                 final name = group['name']?.toString() ?? 'Unnamed group';
+                final membership = GroupMembership.fromGroup(group as Map);
+                final joining = _joining.contains(group['id'].toString());
                 return ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
                   leading: CircleAvatar(radius: 25, backgroundColor: scheme.primaryContainer,
                     foregroundImage: _groupImage(image),
                     child: Icon(Icons.groups_outlined, color: scheme.onPrimaryContainer)),
                   title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${group['members_count'] ?? 0} members · ${group['membership_status'] == 'pending' ? 'Request pending' : group['membership_status'] == 'approved' ? 'Joined' : '${group['properties_count'] ?? 0} properties'}'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyListScreen(group: group, token: token!))),
+                  subtitle: Text('${group['members_count'] ?? 0} members · ${membership.isOwner ? 'Your group' : membership.isMember ? 'Joined' : membership.isRestricted ? 'Unavailable' : 'Public group'}'),
+                  trailing: membership.isRestricted ? const Icon(Icons.block_outlined) : membership.isMember
+                    ? TextButton(onPressed: () => _open(group), child: const Text('Open'))
+                    : FilledButton.tonal(onPressed: joining || token == null ? null : () => _open(group, join: true), child: Text(joining ? 'Joining…' : 'Join')),
+                  onTap: token == null || membership.isRestricted ? null : () => _open(group, join: !membership.isMember),
                 );
               },
             );
