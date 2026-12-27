@@ -7,8 +7,6 @@ import '../providers/language_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_urls.dart';
 import 'qa_login_panel.dart';
-import '../ui/spot_theme.dart';
-import '../ui/spot_mobile.dart';
 import 'main_home_tabs.dart';
 import 'google_web_login_stub.dart'
     if (dart.library.js_interop) 'google_web_login.dart';
@@ -50,53 +48,12 @@ class _AuthScreenState extends State<AuthScreen> {
     final scheme = Theme.of(context).colorScheme;
     final hindi = lang.isHindi;
     return Scaffold(
-      backgroundColor: SpotTheme.wall(context),
-      body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
-        final wide = SpotLayout.desktop(bounds.maxWidth);
-        if (!wide) {
-          return ColoredBox(color: scheme.surface, child: Center(child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-              child: _login(context, auth, theme, hindi)),
-          )));
-        }
-        return Center(child: SingleChildScrollView(
-          padding: EdgeInsets.all(wide ? 32 : 18),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: Material(
-              color: scheme.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22),
-                side: BorderSide(color: scheme.outlineVariant)),
-              clipBehavior: Clip.antiAlias,
-              child: Flex(direction: wide ? Axis.horizontal : Axis.vertical,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (wide)
-                    SizedBox(width: 330, child: Container(
-                      constraints: const BoxConstraints(minHeight: 540),
-                      padding: const EdgeInsets.all(36),
-                      color: SpotTheme.rail,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        const Row(children: [Icon(Icons.home_work_outlined, color: Colors.white, size: 34),
-                          SizedBox(width: 10), Text('Spot365', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 24))]),
-                        const SizedBox(height: 72),
-                        const Icon(Icons.maps_home_work_outlined, color: Color(0xffb5e3cf), size: 82),
-                        const SizedBox(height: 24),
-                        Text(hindi ? 'अपनी प्रॉपर्टी कम्युनिटी से जुड़ें' : 'Connect with your property community.',
-                          style: const TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w700, height: 1.15)),
-                        const SizedBox(height: 20),
-                        const Text('Groups, properties and conversations — all in one place.', style: TextStyle(color: Color(0xffc7e8dc), height: 1.6)),
-                      ]),
-                    )),
-                  if (wide) Expanded(child: _login(context, auth, theme, hindi))
-                  else _login(context, auth, theme, hindi),
-                ],
-              ),
-            ),
-          ),
-        ));
-      })),
+      backgroundColor: scheme.surface,
+      body: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
+          child: _login(context, auth, theme, hindi)),
+      ))),
     );
   }
 

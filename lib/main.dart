@@ -13,6 +13,7 @@ import 'package:spot365/providers/chat_provider.dart';
 import 'package:spot365/providers/conversation_provider.dart';
 import 'package:spot365/screens/session_gate.dart';
 import 'package:spot365/ui/spot_theme.dart';
+import 'package:spot365/ui/spot_mobile.dart';
 import 'package:spot365/services/api_urls.dart';
 import 'package:spot365/utill/routes.dart';
 
@@ -64,6 +65,7 @@ class MyApp extends StatelessWidget {
 
         onGenerateRoute: Routes.generateRoute,
         home: const SessionGate(),
+        builder: (context, child) => SpotAppViewport(child: child ?? const SizedBox.shrink()),
     );
   }
 }

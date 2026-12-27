@@ -1,13 +1,32 @@
-import 'package:flutter/foundation.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Keep the desktop workspace on desktop/web, even when a native phone rotates.
-abstract final class SpotLayout {
-  static bool desktopWorkspace(double width, {required bool web, required TargetPlatform platform}) =>
-      width >= 850 && (web || (platform != TargetPlatform.android && platform != TargetPlatform.iOS));
+/// A single-column app viewport on every target, including a wide Flutter Web
+/// debug window. The separate Next.js frontend owns the desktop workspace.
+class SpotAppViewport extends StatelessWidget {
+  const SpotAppViewport({super.key, required this.child});
+  final Widget child;
+  static const maxWidth = 600.0;
 
-  static bool desktop(double width) =>
-      desktopWorkspace(width, web: kIsWeb, platform: defaultTargetPlatform);
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = math.min(constraints.maxWidth, maxWidth);
+      if (constraints.maxWidth <= maxWidth) return child;
+      final media = MediaQuery.of(context);
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        child: Center(child: SizedBox(
+          key: const ValueKey('spot-app-viewport'),
+          width: width, height: constraints.maxHeight,
+          child: MediaQuery(
+            data: media.copyWith(size: Size(width, constraints.maxHeight)),
+            child: child,
+          ),
+        )),
+      );
+    });
+  }
 }
 
 /// Spot365's own mobile tab bar; only destinations supported by the app are shown.

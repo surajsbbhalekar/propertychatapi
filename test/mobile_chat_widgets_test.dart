@@ -7,11 +7,16 @@ import 'package:spot365/providers/group_provider.dart';
 import 'package:spot365/screens/chat_inbox_screen.dart';
 
 void main() {
-  test('native phones never select desktop layout, even in landscape', () {
-    expect(SpotLayout.desktopWorkspace(1200, web: false, platform: TargetPlatform.android), isFalse);
-    expect(SpotLayout.desktopWorkspace(1200, web: false, platform: TargetPlatform.iOS), isFalse);
-    expect(SpotLayout.desktopWorkspace(390, web: true, platform: TargetPlatform.windows), isFalse);
-    expect(SpotLayout.desktopWorkspace(1200, web: true, platform: TargetPlatform.windows), isTrue);
+  testWidgets('wide Flutter web viewport still shows one app column', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => SpotAppViewport(child: child ?? const SizedBox.shrink()),
+      home: Scaffold(body: Builder(builder: (context) => Text('app-width:${MediaQuery.sizeOf(context).width}'))),
+    ));
+    expect(tester.getSize(find.byKey(const ValueKey('spot-app-viewport'))).width, 600);
+    expect(find.text('app-width:600.0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('mobile navigation shows functional tabs at phone width', (tester) async {
@@ -80,7 +85,7 @@ void main() {
     var created = false;
     await tester.pumpWidget(MaterialApp(home: ChangeNotifierProvider(
       create: (_) => GroupProvider(),
-      child: ChatInboxScreen(mobileLayout: true, onCreateGroup: () => created = true),
+      child: ChatInboxScreen(onCreateGroup: () => created = true),
     )));
     await tester.pump();
     expect(find.text('Spot365'), findsOneWidget);

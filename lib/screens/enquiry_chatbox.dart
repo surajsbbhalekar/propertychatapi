@@ -13,9 +13,7 @@ class EnquiryChatbox extends StatefulWidget {
   final int conversationId, propertyId, receiverId, myId;
   final String userName, token;
   final String? propertyTitle, thumbnailUrl;
-  final bool embedded;
-  final VoidCallback? onClose;
-  const EnquiryChatbox({super.key, required this.conversationId, required this.propertyId, required this.receiverId, required this.userName, required this.token, required this.myId, this.propertyTitle, this.thumbnailUrl, this.embedded = false, this.onClose});
+  const EnquiryChatbox({super.key, required this.conversationId, required this.propertyId, required this.receiverId, required this.userName, required this.token, required this.myId, this.propertyTitle, this.thumbnailUrl});
   @override State<EnquiryChatbox> createState() => _EnquiryChatboxState();
 }
 class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObserver {
@@ -109,72 +107,58 @@ class _EnquiryChatboxState extends State<EnquiryChatbox> with WidgetsBindingObse
     ));
   }
 
-  @override Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  @override
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final mobile = !widget.embedded && !SpotLayout.desktop(MediaQuery.sizeOf(context).width);
-    final wide = !mobile && MediaQuery.sizeOf(context).width >= (widget.embedded ? 1240 : 850);
     return Scaffold(
       backgroundColor: SpotTheme.wall(context),
       appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
-        titleSpacing: widget.embedded ? 16 : 0,
-        toolbarHeight: mobile ? 62 : null,
-        actions: [if (widget.embedded) IconButton(tooltip: 'Close conversation', onPressed: widget.onClose, icon: const Icon(Icons.close))],
+        titleSpacing: 0, toolbarHeight: 62, backgroundColor: scheme.surface,
         title: Consumer<ChatProvider>(builder: (_, provider, __) => Row(children: [
-          CircleAvatar(backgroundColor: scheme.primaryContainer, child: Text(widget.userName.isEmpty ? '?' : widget.userName.substring(0, 1).toUpperCase(), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
+          CircleAvatar(backgroundColor: scheme.primaryContainer, child: Text(
+            widget.userName.isEmpty ? '?' : widget.userName.substring(0, 1).toUpperCase(),
+            style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700))),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(widget.userName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            Text(provider.presenceLabel, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+            Text(provider.presenceLabel, overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
           ])),
-        ])), backgroundColor: scheme.surface,
+        ])),
       ),
-      body: SafeArea(top: false, child: Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:Column(children: [
-        if (mobile) ...[_propertyContext(), Divider(height: 1, color: scheme.outlineVariant)],
+      body: SafeArea(top: false, child: Column(children: [
+        _propertyContext(),
+        Divider(height: 1, color: scheme.outlineVariant),
         if (error != null) ListTile(title: Text(error!), trailing: TextButton(onPressed: _open, child: const Text('Retry'))),
         if (!ready && error == null) const LinearProgressIndicator(),
         Expanded(child: Consumer<ChatProvider>(builder: (_, provider, __) => ListView.builder(
-          controller: scroll, padding: EdgeInsets.all(mobile ? 10 : 12), itemCount: ready ? provider.messages.length + (mobile ? 1 : 2) : 0,
-          reverse: true,
+          controller: scroll, padding: const EdgeInsets.all(10), reverse: true,
+          itemCount: ready ? provider.messages.length + 1 : 0,
           itemBuilder: (_, index) {
-            if (index == provider.messages.length + 1) {
-              return SpotPropertyCard(property: _property, fallbackTitle: widget.propertyTitle);
+            if (index == provider.messages.length) {
+              return provider.olderCursor == null ? const SizedBox.shrink() :
+                Center(child: TextButton(onPressed: () async { try { await provider.loadOlder(); } catch (_) {} },
+                  child: const Text('Load older messages')));
             }
-            if (index == provider.messages.length) return provider.olderCursor == null ? const SizedBox.shrink() : Center(child: TextButton(onPressed: () async { try { await provider.loadOlder(); } catch (_) {} }, child: const Text('Load older messages')));
-            final message = provider.messages[provider.messages.length - 1 - index];
-            if (mobile) {
-              final messageIndex = provider.messages.length - 1 - index;
-              final previous = messageIndex > 0 ? provider.messages[messageIndex - 1].createdAt : null;
-              final date = message.createdAt;
-              return Column(children: [
-                if (date != null && !SpotConversationDate.sameDay(date, previous)) SpotConversationDate(date: date),
-                SpotMessageBubble(message: message.message, mine: message.isMine,
-                  time: date == null ? '' : TimeOfDay.fromDateTime(date.toLocal()).format(context),
-                  sending: message.state == 'sending', onRetry: message.state == 'failed' ? () => provider.retry(message) : null,
-                  deliveryIcon: message.isMine && message.state == 'sent' ? (message.deliveredAt != null || message.readAt != null ? Icons.done_all : Icons.done) : null,
-                  deliveryColor: message.readAt != null ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-              ]);
-            }
-            final bubble = message.isMine ? (dark ? const Color(0xff265640) : const Color(0xffd9f4e5)) : scheme.surface;
-            return Align(alignment: message.isMine ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(constraints: BoxConstraints(maxWidth: wide ? 480 : MediaQuery.sizeOf(context).width * .82), margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: bubble, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(message.isMine ? 16 : 4), bottomRight: Radius.circular(message.isMine ? 4 : 16))),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(message.message, style: TextStyle(color: scheme.onSurface, fontSize: 15, height: 1.35)),
-                  if (message.createdAt != null) Row(mainAxisSize:MainAxisSize.min,children:[Text(TimeOfDay.fromDateTime(message.createdAt!.toLocal()).format(context),style:Theme.of(context).textTheme.labelSmall),if(message.isMine&&message.state=='sent') Padding(padding:const EdgeInsets.only(left:4),child:Icon(message.deliveredAt!=null||message.readAt!=null?Icons.done_all:Icons.done,size:15,color:message.readAt!=null?const Color(0xff08785b):scheme.onSurfaceVariant))]),
-                  if (message.state == 'failed') TextButton(onPressed: () => provider.retry(message), child: const Text('Retry')),
-                  if (message.state == 'sending') const Text('Sending…', style: TextStyle(fontSize: 11)),
-                ])));
+            final messageIndex = provider.messages.length - 1 - index;
+            final message = provider.messages[messageIndex];
+            final previous = messageIndex > 0 ? provider.messages[messageIndex - 1].createdAt : null;
+            final date = message.createdAt;
+            return Column(children: [
+              if (date != null && !SpotConversationDate.sameDay(date, previous)) SpotConversationDate(date: date),
+              SpotMessageBubble(message: message.message, mine: message.isMine,
+                time: date == null ? '' : TimeOfDay.fromDateTime(date.toLocal()).format(context),
+                sending: message.state == 'sending',
+                onRetry: message.state == 'failed' ? () => provider.retry(message) : null,
+                deliveryIcon: message.isMine && message.state == 'sent' ?
+                  (message.deliveredAt != null || message.readAt != null ? Icons.done_all : Icons.done) : null,
+                deliveryColor: message.readAt != null ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+            ]);
           },
         ))),
-        if (mobile) SpotChatComposer(controller: input, onChanged: chat.textChanged, enabled: ready, onSend: _send)
-        else Container(color: scheme.surface, padding: const EdgeInsets.all(8), child: Row(children: [
-          Expanded(child: TextField(controller: input, onChanged: chat.textChanged, enabled: ready, maxLength: 4000, decoration: InputDecoration(hintText: 'Type a message…', counterText: '', filled: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none)))),
-          const SizedBox(width: 6),
-          IconButton.filled(tooltip: 'Send message', style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white), onPressed: !ready ? null : _send, icon: const Icon(Icons.send_rounded)),
-        ])),
-      ])), if(wide)...[VerticalDivider(width:1,color:scheme.outlineVariant),SizedBox(width:310,child:ColoredBox(color:scheme.surface,child:ListView(padding:const EdgeInsets.all(16),children:[Row(children:[Icon(Icons.apartment,color:scheme.primary),const SizedBox(width:8),Text('Property',style:Theme.of(context).textTheme.titleLarge)]),const SizedBox(height:16),SpotPropertyCard(property:_property,fallbackTitle:widget.propertyTitle),if(_property!=null)...[for(final entry in {'Floor':'floor_number','Total floors':'total_floors','Furnishing':'furnishing','Kitchens':'kitchens','Balconies':'balconies','Description':'description'}.entries) if(_property![entry.value]!=null && _property![entry.value].toString().isNotEmpty) ListTile(contentPadding:EdgeInsets.zero,title:Text(entry.key,style:Theme.of(context).textTheme.labelMedium),subtitle:Text(_property![entry.value].toString().replaceAll('_',' '))),]])))],])),
+        SpotChatComposer(controller: input, onChanged: chat.textChanged, enabled: ready, onSend: _send),
+      ])),
     );
   }
 }
