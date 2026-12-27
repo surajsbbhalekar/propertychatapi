@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/api_urls.dart';
 import 'package:provider/provider.dart';
 import 'package:spot365/helper/authtokenuser.dart';
 import 'package:spot365/providers/group_search_provider.dart';
@@ -93,7 +94,7 @@ class _SearchHomeScreenState extends State<SearchHomeScreen> {
                     foregroundImage: _groupImage(image),
                     child: Icon(Icons.groups_outlined, color: scheme.onPrimaryContainer)),
                   title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${group['members_count'] ?? 0} members · ${group['properties_count'] ?? 0} properties'),
+                  subtitle: Text('${group['members_count'] ?? 0} members · ${group['membership_status'] == 'pending' ? 'Request pending' : group['membership_status'] == 'approved' ? 'Joined' : '${group['properties_count'] ?? 0} properties'}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: token == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PropertyListScreen(group: group, token: token!))),
                 );

@@ -287,7 +287,9 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
             title: group['name']?.toString() ?? 'Group',
             subtitle: _groupPreview(group),
             active: _selectedGroup != null && _selectedGroup['id'] == group['id'],
-            trailing: Text('${group['members_count'] ?? 0}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+            trailing: (int.tryParse(group['pending_requests_count']?.toString() ?? '') ?? 0) > 0
+                ? Badge(backgroundColor: scheme.primary, textColor: scheme.onPrimary, label: Text('${group['pending_requests_count']} requests'))
+                : Text('${group['members_count'] ?? 0}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
             onTap: _token == null ? null : () => _openGroup(group, wide)),
           if (showPrivate) for (final rows in contacts.values) _contact(rows, wide),
           if (showPrivate && _cursor != null) TextButton(onPressed: _busy ? null : () => _load(more: true), child: const Text('Load more')),

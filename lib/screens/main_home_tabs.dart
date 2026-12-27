@@ -113,9 +113,11 @@ class _PropertyChatScreenState extends State<MainHomeTabs> with WidgetsBindingOb
   }
 
   Widget _rail(bool desktop) {
-    if (!desktop) return ColoredBox(color: SpotTheme.rail, child: SafeArea(
-      top: false, child: Row(children: List.generate(4, (i) => Expanded(child: _destination(i, desktop: false)))),
-    ));
+    if (!desktop) {
+      return ColoredBox(color: SpotTheme.rail, child: SafeArea(
+        top: false, child: Row(children: List.generate(4, (i) => Expanded(child: _destination(i, desktop: false)))),
+      ));
+    }
     return SizedBox(width: 86, child: ColoredBox(color: SpotTheme.rail, child: SafeArea(
       child: Column(children: [
         const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Column(children: [

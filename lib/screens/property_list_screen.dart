@@ -13,6 +13,7 @@ import '../services/chat_service.dart';
 import 'enquiry_chatbox.dart';
 import 'property_compose_screen.dart';
 import 'property_inquiry_list_screen.dart';
+import 'group_join_requests.dart';
 
 class PropertyListScreen extends StatefulWidget {
   final dynamic group;
@@ -35,6 +36,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
   bool _loading = false, _sending = false, _loaded = false;
   int get groupId => int.parse(widget.group['id'].toString());
   int? myId;
+  bool get isOwner => widget.group['is_my_group'] == 1 || widget.group['is_my_group'] == true;
   bool isMember = false;
   bool isCheckingMembership = true;
   bool isJoining = false;
@@ -44,12 +46,15 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     super.initState();
     _verifyMembership();
     authuserdata();
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) { if (mounted && isMember && ModalRoute.of(context)?.isCurrent == true) _refresh(); });
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) { if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      if (isMember) { _refresh(); }
+      else if (membershipStatus == 'pending' && !isJoining) { _verifyMembership(); }
+    } });
   }
 
   Future<void> _verifyMembership() async {
     // Agar user khud owner hai toh wo by default member hai
-    if (((widget.group['is_my_group'] == 1 || widget.group['is_my_group'] == true) || widget.group['is_my_group'] == true)) {
+    if (isOwner) {
       setState(() { isMember = true; isCheckingMembership = false; });
       _loadProperties();
       return;
@@ -163,27 +168,29 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
     if (isCheckingMembership) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    bool isOwner = widget.group['is_my_group'] == 1 || widget.group['is_my_group'] == true;
 
     return Scaffold(
       appBar:
       AppBar(
         automaticallyImplyLeading: !widget.embedded,
-        title: Row(children:[const CircleAvatar(child:Icon(Icons.groups_outlined)),const SizedBox(width:10),Expanded(child:Text(widget.group['name'],overflow:TextOverflow.ellipsis))]),
+        title: Row(children:[const CircleAvatar(child:Icon(Icons.groups_outlined)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.group['name']?.toString() ?? 'Group',overflow:TextOverflow.ellipsis),Text('${widget.group['members_count'] ?? 0} members · Property group',overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.labelSmall)]))]),
         actions: [
           if (widget.embedded) IconButton(tooltip: 'Close group', onPressed: widget.onClose, icon: const Icon(Icons.close)),
+          if (isOwner && isMember) IconButton(tooltip: 'Add property', onPressed: () => _compose(), icon: const Icon(Icons.add_home_outlined)),
           if (isOwner)
-            // Sirf owner ko Delete dikhao
-        PopupMenuButton(
-        onSelected: (v) => _confirmDeleteGroup(context),
-    itemBuilder: (context) => [const PopupMenuItem(value: 'delete', child: Text("Delete Group"))]
-    )
-
-          else if (isMember) // Members ko Leave dikhao
-            PopupMenuButton(
-                onSelected: (v) => _confirmLeaveDialog(context),
-                itemBuilder: (context) => [const PopupMenuItem(value: 'leave', child: Text("Leave Group"))]
-            ),
+            PopupMenuButton<String>(tooltip: 'Group actions', onSelected: (value) async {
+              if (value == 'delete') _confirmDeleteGroup(context);
+              if (value == 'requests') {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => GroupJoinRequestsScreen(groupId: groupId, token: widget.token)));
+                if (context.mounted) context.read<GroupProvider>().refreshGroups(widget.token);
+              }
+            }, itemBuilder: (_) => const [
+              PopupMenuItem(value: 'requests', child: Text('Join requests')),
+              PopupMenuItem(value: 'delete', child: Text('Delete group')),
+            ])
+          else if (isMember)
+            PopupMenuButton<String>(tooltip: 'Group actions', onSelected: (_) => _confirmLeaveDialog(context),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'leave', child: Text('Leave group'))]),
         ],
       ),
       //AppBar(title: Text(widget.group['name'])),
@@ -295,7 +302,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
           ])));
       })),
       Container(color:colors.surface,padding:const EdgeInsets.all(8),child:Row(children:[
-        IconButton(tooltip:'Add property',onPressed:()=>_compose(),icon:const Icon(Icons.add_home_outlined)),
+        if (isOwner) IconButton(tooltip:'Add property',onPressed:()=>_compose(),icon:const Icon(Icons.add_home_outlined)),
         Expanded(child:TextField(controller:_input,maxLength:4000,minLines:1,maxLines:4,decoration:InputDecoration(hintText:'Type a message…',counterText:'',filled:true,border:OutlineInputBorder(borderRadius:BorderRadius.circular(24),borderSide:BorderSide.none)))),
         const SizedBox(width:6),IconButton.filled(onPressed:_sending?null:_send,tooltip:'Send message',style:IconButton.styleFrom(backgroundColor:const Color(0xff07684e),foregroundColor:Colors.white),icon:const Icon(Icons.send_rounded)),
       ])),
@@ -328,6 +335,7 @@ class _PropertyListScreenState extends State<PropertyListScreen> {
                   ? const CircularProgressIndicator(color: Colors.white)
                   : Text(pending ? "Request sent" : "Join group", style: const TextStyle(fontSize: 16)),
             ),
+            if (pending) TextButton(onPressed: _verifyMembership, child: const Text("Check approval status")),
           ],
         ),
       )),
